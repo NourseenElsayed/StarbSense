@@ -1610,7 +1610,7 @@ function answerAssistantQuestion(rawQuestion) {
 
   if (hasAny("privacy", "video", "csv", "data", "خصوصية", "فيديو", "ملف", "بيانات")) {
     return ar
-      ? "معالجة إطارات الكاميرا بتحصل داخل المتصفح. خدمة Python تستقبل القياسات الرقمية المشتقة لتحليل الجلسة، ومش بتستقبل فيديو خام. ملف CSV يحتوي إحداثيات وقياسات مستخرجة، فاحتفظ به في مكان آمن."
+      ? "معالجة إطارات الكاميرا بتحصل داخل المتصفح. واجهة StarbSense تستقبل القياسات الرقمية المشتقة لتحليل الجلسة، ومش بتستقبل فيديو خام. ملف CSV يحتوي إحداثيات وقياسات مستخرجة، فاحتفظ به في مكان آمن."
       : "Camera frames are processed in the browser. Selected eye-pair crops are sent to the StarbSense API for image-model inference; numeric session measurements are sent separately for analysis. Raw video is not stored by the app, and the prediction endpoint does not save the submitted crops. The CSV contains derived coordinates and measurements, so store it carefully.";
   }
 
@@ -2336,8 +2336,8 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
     const error = document.createElement("p");
     error.className = "automatic-result-error";
     error.textContent = currentLanguage === "ar"
-      ? "تعذّر إكمال التحليل: " + errorMessage + ". تحقّق من تشغيل خادم Python ووجود ملفات النماذج."
-      : "Analysis could not be completed: " + errorMessage + ". Check the Python server and model files.";
+      ? "تعذّر إكمال التحليل: " + errorMessage + ". تحقّق من إتاحة واجهة StarbSense API ووجود ملفات الموديلات المطلوبة."
+      : "Analysis could not be completed: " + errorMessage + ". Check that the StarbSense API is available and its required model files are installed.";
     panel.appendChild(error);
   }
 
