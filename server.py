@@ -3,6 +3,7 @@ from pathlib import Path
 import base64
 import csv
 import os
+import importlib.util
 import tempfile
 
 import cv2
@@ -300,7 +301,7 @@ def mendeley_nasnet_health():
     model_path = NASNET_MODEL_PATH
     return jsonify({
         "available": model_path.is_file(),
-        "runtime_installed": __import__("importlib.util").util.find_spec("ai_edge_litert") is not None,
+        "runtime_installed": importlib.util.find_spec("ai_edge_litert") is not None,
         "model": "Mendeley NASNetLARGE TFLite",
         "input": "331x331 RGB float32, scaled to [-1, 1]",
         "output_count": 2,
