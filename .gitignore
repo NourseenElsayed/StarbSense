@@ -29,3 +29,8 @@ models/*.joblib
 
 models/mendeley/*.tflite
 !models/mendeley/NASNETLARGE.tflite
+
+# Keep large trained models locally; host them separately
+/models/binary_grouped_hog_svm.joblib
+/models/five_class_hog_svm.joblib
+/models/mendeley/NASNETLARGE.tflite
