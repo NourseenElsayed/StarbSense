@@ -2292,7 +2292,7 @@ function aggregateMendeleyNasnetOutputs(frameResults, capturedFrameCount) {
   return {
     task: "mendeley_nasnet",
     mean_outputs: mean.map(value => Number(value.toFixed(7))),
-    original_label: mean[0] > 0.5 ? "strabismus" : "normal",
+    class_mapping_verified: false,
     evaluated_frames: vectors.length,
     captured_frames: capturedFrameCount
   };
@@ -2408,8 +2408,7 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
 
     const values = nasnet.mean_outputs || [];
     const firstOutput = Number(values[0]);
-    const hasInterpretation = Number.isFinite(firstOutput);
-    const predictsStrabismus = nasnet.original_label === "strabismus";
+    const hasInterpretation = values.length === 2 && values.every(value => Number.isFinite(Number(value)));
 
     const nasnetValue = document.createElement("p");
     nasnetValue.className = "automatic-type-value";
@@ -2420,23 +2419,15 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
 
     const interpretation = document.createElement("strong");
     interpretation.className = "automatic-diagnosis-value";
-    interpretation.textContent = !hasInterpretation
-      ? (currentLanguage === "ar"
-          ? "\u0644\u0627 \u062a\u062a\u0648\u0641\u0631 \u0642\u064a\u0645\u0629 \u0643\u0627\u0641\u064a\u0629 \u0644\u0644\u062a\u0641\u0633\u064a\u0631"
-          : "No valid output available for interpretation")
-      : currentLanguage === "ar"
-        ? (predictsStrabismus
-            ? "\u062a\u0641\u0633\u064a\u0631 \u0627\u0644\u0646\u0645\u0648\u0630\u062c \u0627\u0644\u0623\u0635\u0644\u064a: \u0645\u0624\u0634\u0631 \u0645\u0631\u062a\u0628\u0637 \u0628\u0627\u0644\u062d\u0648\u0644"
-            : "\u062a\u0641\u0633\u064a\u0631 \u0627\u0644\u0646\u0645\u0648\u0630\u062c \u0627\u0644\u0623\u0635\u0644\u064a: \u062a\u0635\u0646\u064a\u0641 \u0637\u0628\u064a\u0639\u064a")
-        : (predictsStrabismus
-            ? "Original model interpretation: Strabismus"
-            : "Original model interpretation: Normal");
+    interpretation.textContent = currentLanguage === "ar"
+      ? "القيم الخام متاحة، لكن لا يمكن تحديد فئة حَوَل أو طبيعي منها حاليًا"
+      : "Raw outputs are available, but they cannot currently be mapped to strabismus or normal";
     nasnetCard.appendChild(interpretation);
 
     const nasnetNote = document.createElement("small");
     nasnetNote.textContent = currentLanguage === "ar"
-      ? "\u064a\u0633\u062a\u062e\u062f\u0645 \u0647\u0630\u0627 \u0627\u0644\u062a\u0641\u0633\u064a\u0631 \u0639\u062a\u0628\u0629 \u0627\u0644\u0646\u0645\u0648\u0630\u062c \u0627\u0644\u0623\u0635\u0644\u064a: Output 0 \u0623\u0643\u0628\u0631 \u0645\u0646 0.5 \u064a\u0635\u0646\u0651\u0641\u0647 \u0643\u062d\u0648\u0644\u060c \u0648\u0645\u0627 \u0639\u062f\u0627 \u0630\u0644\u0643 \u0637\u0628\u064a\u0639\u064a. \u0647\u0630\u0647 \u0646\u062a\u064a\u062c\u0629 \u0628\u062d\u062b\u064a\u0629 \u062a\u062c\u0631\u064a\u0628\u064a\u0629 \u0648\u0644\u064a\u0633\u062a \u062a\u0634\u062e\u064a\u0635\u064b\u0627 \u0637\u0628\u064a\u064b\u0627."
-      : "Uses the original application's threshold: Output 0 > 0.5 is labeled strabismus; otherwise normal. Experimental research output only, not a diagnosis.";
+      ? "ترتيب فئات النموذج ومعنى كل مخرج ومعايرته لم يتم التحقق منها بشكل مستقل؛ لذلك تُعرض القيم كما أعادها النموذج دون تفسير تشخيصي."
+      : "The model's class order, output meaning, and calibration have not been independently verified; values are shown as returned without diagnostic interpretation.";
     nasnetCard.appendChild(nasnetNote);
     panel.appendChild(nasnetCard);
   }
