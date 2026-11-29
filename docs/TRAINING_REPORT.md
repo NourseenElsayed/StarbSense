@@ -1,6 +1,6 @@
 # StarbSense — Dataset Baseline Training Report
 
-Exploratory image-classification baselines only. These results are not clinical validation and do not make the webcam/landmark prototype a diagnostic tool.
+Exploratory image-classification baselines only. The metrics below are recorded results from prior experiments; the original training script/configuration and source archive are not currently included in this repository, so the experiments are not independently reproducible from this checkout. These results are not clinical validation and do not make the webcam/landmark prototype a diagnostic tool.
 
 ## Five-class dataset
 - Images: 509; classes: esotropia 100, exotropia 104, hypertropia 102, hypotropia 93, normal 110.
@@ -21,5 +21,5 @@ Exploratory image-classification baselines only. These results are not clinical 
 - The five-class archive has no participant/source IDs; its image-level split cannot establish generalization to unseen people.
 - The binary export's numeric IDs are class-specific. Grouping by class plus source ID found no source group crossing the supplied splits; the fresh evaluation also kept groups together.
 - Both datasets contain cropped, resized, contrast-adjusted and/or augmented images. These metrics do not establish performance on ordinary webcam images or real-world participants.
-- Models accept pre-cropped eye-pair images and are HOG+SVM baselines. They are not connected to the browser webcam landmark stream and are not gaze/ocular-alignment models.
+- Models accept pre-cropped eye-pair images and are HOG+SVM baselines. The browser currently sends automatically captured eye-pair crops to the Flask inference endpoints when model artifacts are installed on the API host. This is a technical connection only; the models do not consume MediaPipe landmarks and the webcam-to-dataset transfer is not validated.
 - Do not use these models to diagnose strabismus, decide whether someone needs a doctor, or replace an eye-care professional or clinical examination.

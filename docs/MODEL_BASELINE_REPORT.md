@@ -1,6 +1,6 @@
 # StarbSense offline image-model baseline results
 
-These are exploratory image-classification baselines trained offline from the two supplied static-image archives. The current app can apply the trained models to selected eye-pair crops captured during a live browser session, but the models were not trained on webcam data and this camera-to-dataset transfer has not been validated.
+These are exploratory image-classification baselines whose recorded metrics come from prior offline experiments on two supplied static-image archives. The current repository does not contain the original training script/configuration or source image archives, so the experiments are not independently reproducible from this checkout. The app sends selected live-session eye-pair crops to the HOG-SVM inference endpoints when artifacts are installed on the API host; the models were not trained on webcam data and this camera-to-dataset transfer has not been validated.
 
 ## Binary experiment
 
@@ -27,4 +27,4 @@ These are exploratory image-classification baselines trained offline from the tw
 
 ## Pipeline boundary
 
-Both models consume pre-cropped eye-pair images. The app now automatically sends up to 17 valid protocol-stage crops from the current camera session to the local inference endpoint and summarizes per-frame votes; the models do not consume MediaPipe landmark CSVs. They have not been validated on ordinary webcam recordings or against an independent clinical reference standard. These metrics are dataset-specific experimental results, not clinical performance estimates. Do not use the models to diagnose or rule out an eye condition or decide whether someone needs medical care.
+Both models consume pre-cropped eye-pair images. The app now automatically sends up to 17 valid protocol-stage crops from the current camera session to the configured same-origin inference endpoint and summarizes per-frame votes; the models do not consume MediaPipe landmark CSVs. They have not been validated on ordinary webcam recordings or against an independent clinical reference standard. These metrics are dataset-specific experimental results, not clinical performance estimates. Do not use the models to diagnose or rule out an eye condition or decide whether someone needs medical care.

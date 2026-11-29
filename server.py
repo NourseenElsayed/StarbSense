@@ -2,6 +2,8 @@ from flask import Flask, jsonify, request
 from pathlib import Path
 import base64
 import csv
+import os
+import importlib.util
 import tempfile
 
 import cv2
@@ -13,11 +15,17 @@ from analyze_starb_sense import analyze
 app = Flask(__name__)
 
 ROOT_DIR = Path(__file__).resolve().parent
-MODEL_DIR = ROOT_DIR / "models"
+MODEL_DIR = Path(os.environ.get("STARBSENSE_MODEL_DIR", str(ROOT_DIR / "models"))).expanduser()
+NASNET_MODEL_PATH = Path(os.environ.get(
+    "STARBSENSE_NASNET_MODEL_PATH",
+    str(MODEL_DIR / "mendeley" / "NASNETLARGE.tflite")
+)).expanduser()
 MAX_ROWS = 5000
 MAX_IMAGE_PIXELS = 20_000_000
-app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
-ALLOWED_ORIGIN = "http://127.0.0.1:5173"
+# Keep uploads below Vercel's standard function request-body limit.
+MAX_UPLOAD_BYTES = int(os.environ.get("STARBSENSE_MAX_UPLOAD_BYTES", str(4 * 1024 * 1024)))
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+ALLOWED_ORIGIN = os.environ.get("STARBSENSE_ALLOWED_ORIGIN", "http://127.0.0.1:5173")
 _IMAGE_MODELS_CACHE = None
 _MENDELEY_NASNET = None
 
@@ -62,6 +70,33 @@ def health():
     return jsonify({
         "status": "ok",
         "service": "StarbSense research analysis server",
+        "api_version": 1,
+        "deployment": "vercel" if os.environ.get("VERCEL") else "self-hosted",
+    })
+
+
+@app.get("/api/deployment-health")
+def deployment_health():
+    """Report runtime and artifact availability without implying clinical readiness."""
+    binary_missing = [
+        filename for filename in MODEL_FILES.values()
+        if not (MODEL_DIR / filename).is_file()
+    ]
+    return jsonify({
+        "api": "ok",
+        "deployment": "vercel" if os.environ.get("VERCEL") else "self-hosted",
+        "binary_and_five_class_models": {
+            "available": not binary_missing,
+            "missing_files": binary_missing,
+        },
+        "mendeley_nasnet": {
+            "available": NASNET_MODEL_PATH.is_file(),
+            "path_configured": bool(os.environ.get("STARBSENSE_NASNET_MODEL_PATH"))
+                or (NASNET_MODEL_PATH == MODEL_DIR / "mendeley" / "NASNETLARGE.tflite"),
+            "class_mapping_verified": False,
+        },
+        "clinical_validation": False,
+        "note": "Technical availability only; no output is a diagnosis or validated screening result.",
     })
 
 
@@ -77,8 +112,8 @@ def load_image_models():
     ]
     if missing:
         raise FileNotFoundError(
-            "Model files are not installed. Extract the supplied trained-models ZIP "
-            "into the project root so the files appear under models/."
+            "Model files are not installed on this API host. Place the trained artifacts "
+            "under STARBSENSE_MODEL_DIR (default: the project's models/ directory)."
         )
 
     loaded = {}
@@ -125,7 +160,7 @@ def model_health():
         "available": not missing,
         "tasks": list(MODEL_FILES.keys()) if not missing else [],
         "missing_files": missing,
-        "message": "Models ready." if not missing else "Install the trained model files in the local models/ folder.",
+        "message": "Models ready." if not missing else "Install the trained model files on the API host under STARBSENSE_MODEL_DIR.",
     })
 
 
@@ -196,11 +231,16 @@ def load_mendeley_nasnet():
     if _MENDELEY_NASNET is not None:
         return _MENDELEY_NASNET
 
-    model_path = ROOT_DIR / "models" / "mendeley" / "NASNETLARGE.tflite"
+    model_path = NASNET_MODEL_PATH
     if not model_path.is_file():
         raise FileNotFoundError("Mendeley NASNet model file is missing.")
 
-    from ai_edge_litert.interpreter import Interpreter
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+    except ImportError as error:
+        raise FileNotFoundError(
+            "NASNet runtime is not installed. Install requirements-nasnet.txt for local NASNet inference."
+        ) from error
 
     interpreter = Interpreter(model_path=str(model_path), num_threads=2)
     interpreter.allocate_tensors()
@@ -258,9 +298,10 @@ def predict_mendeley_nasnet(image_bytes):
 
 @app.get("/api/mendeley-nasnet-health")
 def mendeley_nasnet_health():
-    model_path = ROOT_DIR / "models" / "mendeley" / "NASNETLARGE.tflite"
+    model_path = NASNET_MODEL_PATH
     return jsonify({
         "available": model_path.is_file(),
+        "runtime_installed": importlib.util.find_spec("ai_edge_litert") is not None,
         "model": "Mendeley NASNetLARGE TFLite",
         "input": "331x331 RGB float32, scaled to [-1, 1]",
         "output_count": 2,
