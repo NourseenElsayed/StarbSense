@@ -27,12 +27,12 @@ The paper does not establish that the 1,000-image cohort is included in the Mend
 
 - `NASNETLARGE.h5` and `NASNETLARGE.tflite` are two formats of the NASNetLarge model family; the supplied application code invokes the TFLite version.
 - `Densenet201.h5` and `Densenet201.tflite` are present in the archive, but the inspected `main.py` does not invoke DenseNet201.
-- The archive's inference code resizes its input to 331×331 and applies NASNet preprocessing. StarbSense's current HOG-SVM pipeline expects tightly cropped eye-pair images represented as 96×96 grayscale HOG features. These are different preprocessing and model-input contracts; the models must not be plugged into the existing endpoint without a separate, verified adapter and output-label map.
+- The archive's inference code resizes its input to 331×331 and applies NASNet preprocessing. StarbSense's HOG-SVM pipeline expects tightly cropped eye-pair images represented as 96×96 grayscale HOG features. These are different preprocessing and model-input contracts. StarbSense has a separate optional NASNet endpoint using the 331×331 RGB preprocessing, but the output class mapping and calibration remain unverified.
 - The H5/TFLite artifacts are trained model weights, not the original labelled training images and not a recipe for retraining.
 
 ## StarbSense decision
 
-**Registered as a literature/software reference; not added as training data and not wired into live inference.**
+**Registered as a literature/software reference and optional experimental inference artifact; not added as training data.** The current browser flow can call this separate endpoint when the NASNet TFLite file and optional runtime are installed. Failure of this optional endpoint must not block the independent HOG-SVM outputs.
 
 Do not train on the 27-image 26:1 set, merge its images into the existing Roboflow datasets, or report the paper's metrics as StarbSense results. Keep the existing StarbSense HOG-SVM artifacts unchanged.
 
