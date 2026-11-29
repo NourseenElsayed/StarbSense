@@ -2246,7 +2246,7 @@ function queueAutomaticEyeCrop(landmarks, stageIndex) {
   context.drawImage(frame, left, top, width, height, 0, 0, width, height);
 
   const blobPromise = new Promise(resolve => crop.toBlob(resolve, "image/jpeg", 0.9))
-    .then(blob => blob && blob.size <= 8 * 1024 * 1024 ? blob : null)
+    .then(blob => blob && blob.size <= 4 * 1024 * 1024 ? blob : null)
     .catch(() => null);
   automaticEyeCrops.set(stageIndex, blobPromise);
 }
@@ -2259,7 +2259,7 @@ async function requestAutomaticModelPrediction(blob, task) {
     method: "POST",
     body: payload
   });
-  const result = await response.json();
+  const result = await response.json().catch(() => ({ error: `HTTP ${response.status}: the API did not return JSON.` }));
   if (!response.ok) throw new Error(result.error || "Automatic image-model analysis failed.");
   return result;
 }
@@ -2272,7 +2272,7 @@ async function requestMendeleyNasnetPrediction(blob) {
     method: "POST",
     body: payload
   });
-  const result = await response.json();
+  const result = await response.json().catch(() => ({ error: `HTTP ${response.status}: the API did not return JSON.` }));
   if (!response.ok) throw new Error(result.error || "Mendeley NASNet analysis failed.");
   return result;
 }
@@ -2358,8 +2358,8 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
     const resultValue = document.createElement("strong");
     resultValue.className = "automatic-diagnosis-value";
     resultValue.textContent = currentLanguage === "ar"
-      ? (!hasBinaryVote ? "النتيجة غير حاسمة؛ لا يوجد تصويت أغلبية" : predictsStrabismus ? "النموذج رجّح مؤشرات مرتبطة بالحَوَل" : "النموذج لم يرجّح مؤشرات مرتبطة بالحَوَل")
-      : (!hasBinaryVote ? "Inconclusive — no majority vote" : predictsStrabismus ? "Model predicted features associated with strabismus" : "Model did not predict strabismus-associated features");
+      ? (!hasBinaryVote ? "مخرجات النموذج غير حاسمة؛ لا توجد فئة ذات أغلبية" : "الفئة الأكثر تكرارًا في مخرجات النموذج: " + (predictsStrabismus ? "strabismus" : "strabismus-free"))
+      : (!hasBinaryVote ? "Experimental model output is inconclusive" : "Most frequent experimental model label: " + binary.predicted_label);
     resultCard.appendChild(resultValue);
 
     const counts = binary.vote_counts || {};
@@ -2375,14 +2375,14 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
     const typeCard = document.createElement("section");
     typeCard.className = "automatic-type-card";
     const typeHeading = document.createElement("strong");
-    typeHeading.textContent = currentLanguage === "ar" ? "تصنيف النوع عبر لقطات الجلسة" : "Type classification across session frames";
+    typeHeading.textContent = currentLanguage === "ar" ? "الفئة الأكثر تكرارًا في مخرجات التصنيف التجريبي" : "Most frequent experimental class label";
     typeCard.appendChild(typeHeading);
     const typeValue = document.createElement("p");
     typeValue.className = "automatic-type-value";
     const isNormal = fiveClass.predicted_label === "normal";
     typeValue.textContent = currentLanguage === "ar"
-      ? (fiveClass.predicted_label === "inconclusive" ? "التصويت غير حاسم بين الفئات" : isNormal ? "الفئة الأكثر تصويتًا: طبيعية" : "الفئة الأكثر تصويتًا: " + displayModelLabel(fiveClass.predicted_label))
-      : (fiveClass.predicted_label === "inconclusive" ? "No majority across classes" : "Most-voted class: " + fiveClass.predicted_label);
+      ? (fiveClass.predicted_label === "inconclusive" ? "مخرجات التصنيف غير حاسمة" : "الفئة الأكثر تكرارًا: " + displayModelLabel(fiveClass.predicted_label))
+      : (fiveClass.predicted_label === "inconclusive" ? "Experimental class output is inconclusive" : "Most frequent experimental class label: " + fiveClass.predicted_label);
     typeCard.appendChild(typeValue);
     const counts = fiveClass.vote_counts || {};
     const votes = Object.entries(counts).map(([label, count]) => displayModelLabel(label) + ": " + count).join(" · ");
@@ -2500,13 +2500,16 @@ async function finalizeAutomaticEyeCrops() {
       const pair = await Promise.all([
         requestAutomaticModelPrediction(entry.blob, "binary"),
         requestAutomaticModelPrediction(entry.blob, "five_class"),
-        requestMendeleyNasnetPrediction(entry.blob)
+        requestMendeleyNasnetPrediction(entry.blob).catch(error => ({
+          unavailable: true,
+          error: error.message || String(error)
+        }))
       ]);
       frameResults.push({
         stageIndex: entry.stageIndex,
         binary: pair[0],
         five_class: pair[1],
-        nasnet: pair[2]
+        nasnet: pair[2].unavailable ? null : pair[2]
       });
     } catch (error) {
       failure = error.message || String(error);
@@ -2539,7 +2542,7 @@ async function finalizeAutomaticEyeCrops() {
 
 Object.assign(translations, {
   "Eye-region frames automatically cropped during the test": "لقطات منطقة العينين التي تم قصّها تلقائيًا أثناء الاختبار",
-  "Selected eye-pair crops are sent to the local Python service for inference and are not stored by the prediction endpoint.": "تُرسل قصاصات مختارة لمنطقة العينين إلى خدمة Python المحلية لتحليلها، ولا تحفظها نقطة التحليل."
+  "Selected eye-pair crops are sent to the StarbSense API for experimental inference and are not stored by the prediction endpoint.": "تُرسل قصاصات مختارة لمنطقة العينين إلى واجهة StarbSense لتحليل تجريبي، ولا تحفظها نقطة التحليل."
 });
 Object.assign(reverseTranslations, Object.fromEntries(
   Object.entries(translations).map(([english, arabic]) => [arabic, english])
