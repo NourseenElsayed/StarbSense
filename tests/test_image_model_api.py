@@ -29,6 +29,21 @@ class ImageModelApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.get_json()["available"])
 
+    def test_deployment_health_reports_runtime_state_without_claiming_validation(self):
+        response = self.client.get("/api/deployment-health")
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()
+        self.assertEqual(result["api"], "ok")
+        self.assertFalse(result["clinical_validation"])
+        self.assertFalse(result["mendeley_nasnet"]["class_mapping_verified"])
+
+    def test_nasnet_health_keeps_class_order_unverified(self):
+        response = self.client.get("/api/mendeley-nasnet-health")
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()
+        self.assertEqual(result["class_order"], "unverified; raw outputs only")
+        self.assertFalse(result["clinical_validation"] == "established")
+
     def test_rejects_missing_image(self):
         response = self.client.post("/api/model-predict", data={"task": "binary"})
         self.assertEqual(response.status_code, 400)
