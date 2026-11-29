@@ -112,8 +112,8 @@ def load_image_models():
     ]
     if missing:
         raise FileNotFoundError(
-            "Model files are not installed. Extract the supplied trained-models ZIP "
-            "into the project root so the files appear under models/."
+            "Model files are not installed on this API host. Place the trained artifacts "
+            "under STARBSENSE_MODEL_DIR (default: the project's models/ directory).
         )
 
     loaded = {}
@@ -160,7 +160,7 @@ def model_health():
         "available": not missing,
         "tasks": list(MODEL_FILES.keys()) if not missing else [],
         "missing_files": missing,
-        "message": "Models ready." if not missing else "Install the trained model files in the local models/ folder.",
+        "message": "Models ready." if not missing else "Install the trained model files on the API host under STARBSENSE_MODEL_DIR.",
     })
 
 
