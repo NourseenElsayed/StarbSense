@@ -2407,8 +2407,6 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
     nasnetCard.appendChild(nasnetHeading);
 
     const values = nasnet.mean_outputs || [];
-    const firstOutput = Number(values[0]);
-    const hasInterpretation = values.length === 2 && values.every(value => Number.isFinite(Number(value)));
 
     const nasnetValue = document.createElement("p");
     nasnetValue.className = "automatic-type-value";
