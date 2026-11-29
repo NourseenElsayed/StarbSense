@@ -1,5 +1,6 @@
 node_modules/
 dist/
+public/
 .venv/
 venv/
 __pycache__/
@@ -21,8 +22,15 @@ data/reports/
 data/external/
 !data/manifests/dataset_manifest.template.csv
 
-# Model artifacts are installed locally from the supplied archive.
+# Deploy only the trained artifacts used by the current application.
 models/*.joblib
+!models/binary_grouped_hog_svm.joblib
+!models/five_class_hog_svm.joblib
 
-# Large local Mendeley inference models (install locally; do not commit)
 models/mendeley/*.tflite
+!models/mendeley/NASNETLARGE.tflite
+
+# Keep large trained models locally; host them separately
+/models/binary_grouped_hog_svm.joblib
+/models/five_class_hog_svm.joblib
+/models/mendeley/NASNETLARGE.tflite
