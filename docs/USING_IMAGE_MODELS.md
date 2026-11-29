@@ -4,7 +4,9 @@
 2. From the repository root, install dependencies and the model files:
 
 ```powershell
-python -m pip install -r requirements.txt` (and `python -m pip install -r requirements-nasnet.txt` only if enabling local NASNet inference)
+python -m pip install -r requirements.txt
+# Optional: install this only if enabling local NASNet inference
+python -m pip install -r requirements-nasnet.txt
 python tools/install_trained_models.py "$env:USERPROFILE\Downloads\starbsense_trained_baselines.zip"
 ```
 
