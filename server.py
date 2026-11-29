@@ -113,7 +113,7 @@ def load_image_models():
     if missing:
         raise FileNotFoundError(
             "Model files are not installed on this API host. Place the trained artifacts "
-            "under STARBSENSE_MODEL_DIR (default: the project's models/ directory).
+            "under STARBSENSE_MODEL_DIR (default: the project's models/ directory)."
         )
 
     loaded = {}
