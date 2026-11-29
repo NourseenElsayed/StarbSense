@@ -5,9 +5,10 @@
 
 ```powershell
 python -m pip install -r requirements.txt
-# Optional: install this only if enabling local NASNet inference
-python -m pip install -r requirements-nasnet.txt
 python tools/install_trained_models.py "$env:USERPROFILE\Downloads\starbsense_trained_baselines.zip"
+
+# Optional: only if enabling local NASNet inference
+# python -m pip install -r requirements-nasnet.txt
 ```
 
 3. Start the backend in one PowerShell window: `python server.py`.
