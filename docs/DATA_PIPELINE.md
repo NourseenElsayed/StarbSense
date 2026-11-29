@@ -10,9 +10,10 @@ This document defines a safe, reproducible path from an approved research datase
 - Existing eye/iris geometry is a measurement heuristic, not a clinically calibrated gaze estimate.
 - Existing quality checks assess whether a face/eye sample is usable; they do not establish a diagnosis.
 - The current star-following task is not an Alternate Cover Test.
-- No strabismus-labelled dataset is currently integrated.
-- Two exploratory HOG + SVM image classifiers (binary and five-class) have been trained from the supplied static-image archives. The app can apply them to selected eye-pair crops from a live session, but this camera-to-dataset transfer has not been validated.
-- Flask receives derived numeric session measurements and selected eye-pair crops for in-memory inference. Raw video/audio are not sent, and the image-prediction endpoint does not save submitted crops.
+- Two exploratory HOG + SVM image-classifier artifacts (binary and five-class) are documented from the supplied static-image archives. They are local-only artifacts and are not committed to GitHub.
+- The browser can submit selected eye-pair crops to the Flask inference endpoints when the corresponding model files are installed on the API host. Applying static-image models to live webcam crops is experimental; this camera-to-dataset transfer has not been validated.
+- The Mendeley NASNet TFLite artifact is an optional, separate inference path. Its output class mapping and calibration are unverified; it is never interpreted as a diagnosis.
+- Flask receives derived numeric session measurements and selected eye-pair crops for in-memory inference. Raw video/audio are not sent, and the image-prediction endpoints do not save submitted crops. In production, the browser calls same-origin `/api/*` routes; local Vite development proxies those routes to Flask.
 
 ## Data modalities must stay separate
 
