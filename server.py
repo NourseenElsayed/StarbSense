@@ -219,7 +219,8 @@ def predict_eye_pair_image():
     except FileNotFoundError as error:
         return jsonify({"error": str(error)}), 503
     except (ValueError, KeyError) as error:
-        return jsonify({"error": str(error)}), 400
+        app.logger.exception("StarbSense model prediction rejected (%s)", type(error).__name__)
+        return jsonify({"error": str(error), "error_type": type(error).__name__}), 400
     except Exception:
         app.logger.exception("StarbSense image-model inference failed")
         return jsonify({"error": "Image-model inference failed. Check the Python server terminal."}), 500
