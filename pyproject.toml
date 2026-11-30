@@ -1,5 +1,5 @@
 [tool.vercel]
-entrypoint = "server.py:app"
+entrypoint = "server:app"
 
 [tool.vercel.scripts]
 build = "npm ci && npm run build"
