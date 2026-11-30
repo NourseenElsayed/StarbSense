@@ -1,9 +1,14 @@
 from pathlib import Path
 import json
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+except ImportError:
+    # Vercel's function-size limit: statistics remain available without chart rendering.
+    plt = None
+
 import numpy as np
 import pandas as pd
 
@@ -192,6 +197,7 @@ def analyze(csv_file):
 
     summary = {
         "sample_count": total,
+        "charts_available": plt is not None,
         "total_recorded_frames": total,
         "invalid_timestamp_count": invalid_timestamp_count,
         "face_detected_samples": detected,
@@ -236,85 +242,87 @@ def analyze(csv_file):
         ),
     }
 
-    plt.figure(figsize=(10, 5))
-    if len(grouped):
-        plt.bar(grouped["task_label"].astype(str), grouped["face_detected_samples"])
-        plt.xticks(rotation=35, ha="right")
-    save_chart(output_dir / "face_detection_by_task.png",
-               "Face Detection Samples by Task", "Task", "Detected samples")
-
-    plt.figure(figsize=(10, 5))
-    if left_x.notna().any():
-        plt.plot(df["elapsed_ms"] / 1000, left_x, label="Left iris X")
-    if right_x.notna().any():
-        plt.plot(df["elapsed_ms"] / 1000, right_x, label="Right iris X")
-    if left_x.notna().any() or right_x.notna().any():
-        plt.legend()
-    save_chart(output_dir / "iris_coordinates_over_time.png",
-               "Raw Iris X Coordinates Over Time", "Elapsed time (seconds)",
-               "Normalized image X coordinate")
-
-    plt.figure(figsize=(10, 5))
-    for col in RELATIVE_COLUMNS:
-        if df[col].notna().any():
-            plt.plot(df["elapsed_ms"] / 1000, df[col], label=col)
-    if df[RELATIVE_COLUMNS].notna().any().any():
-        plt.legend(fontsize=8)
-    save_chart(output_dir / "relative_iris_over_time.png",
-               "Iris Position Relative to Eye Corners", "Elapsed time (seconds)",
-               "Relative coordinate (unitless)")
-
-    plt.figure(figsize=(10, 5))
-    for col in HEAD_COLUMNS:
-        if df[col].notna().any():
-            plt.plot(df["elapsed_ms"] / 1000, df[col], label=col)
-    if df[HEAD_COLUMNS].notna().any().any():
-        plt.legend(fontsize=8)
-    save_chart(output_dir / "head_rotation_over_time.png",
-               "Experimental Head-Rotation Proxies", "Elapsed time (seconds)",
-               "Proxy angle (degrees)")
-
-    plt.figure(figsize=(10, 5))
-    relative_means = task_summary.groupby(
-        ["task_index", "task_label"], dropna=False
-    )[RELATIVE_COLUMNS].mean()
-    if relative_means.notna().any().any():
-        relative_means.plot(kind="bar", ax=plt.gca())
-        plt.xticks(rotation=35, ha="right")
-        plt.legend(fontsize=8)
-    save_chart(output_dir / "relative_iris_by_task.png",
-               "Relative Iris Metrics by Task", "Task",
-               "Mean relative coordinate")
-
-    plt.figure(figsize=(10, 5))
-    if df["lighting_mean_gray"].notna().any():
-        plt.plot(df["elapsed_ms"] / 1000, df["lighting_mean_gray"],
-                 label="Mean grayscale brightness")
-        plt.plot(df["elapsed_ms"] / 1000, df["lighting_std_gray"],
-                 label="Brightness variation (std)")
-        plt.legend()
-    save_chart(output_dir / "lighting_quality_over_time.png",
-               "Frame Lighting Quality (Heuristic)", "Elapsed time (seconds)",
-               "Grayscale intensity (0–255)")
-
-    plt.figure(figsize=(9, 5))
-    if len(grouped_by_direction):
-        x = np.arange(len(grouped_by_direction))
-        width = 0.2
-        plt.bar(x - 1.5 * width, grouped_by_direction["face_detection_rate_pct"], width, label="Face detected")
-        plt.bar(x - 0.5 * width, grouped_by_direction["left_iris_valid_rate_pct"], width, label="Left iris coordinates valid")
-        plt.bar(x + 0.5 * width, grouped_by_direction["right_iris_valid_rate_pct"], width, label="Right iris coordinates valid")
-        plt.bar(x + 1.5 * width, grouped_by_direction["both_iris_valid_rate_pct"], width, label="Both iris coordinates valid")
-        plt.xticks(x, grouped_by_direction["task_group"].astype(str), rotation=20, ha="right")
-        plt.ylim(0, 100)
-        plt.legend(fontsize=8)
-    save_chart(
-        output_dir / "technical_data_availability_by_task_group.png",
-        "Technical Data Availability by Task Group",
-        "Experimental task group",
-        "Frames with available data (%)"
-    )
-
+    if plt is not None:
+        plt.figure(figsize=(10, 5))
+        if len(grouped):
+            plt.bar(grouped["task_label"].astype(str), grouped["face_detected_samples"])
+            plt.xticks(rotation=35, ha="right")
+        save_chart(output_dir / "face_detection_by_task.png",
+                   "Face Detection Samples by Task", "Task", "Detected samples")
+    
+        plt.figure(figsize=(10, 5))
+        if left_x.notna().any():
+            plt.plot(df["elapsed_ms"] / 1000, left_x, label="Left iris X")
+        if right_x.notna().any():
+            plt.plot(df["elapsed_ms"] / 1000, right_x, label="Right iris X")
+        if left_x.notna().any() or right_x.notna().any():
+            plt.legend()
+        save_chart(output_dir / "iris_coordinates_over_time.png",
+                   "Raw Iris X Coordinates Over Time", "Elapsed time (seconds)",
+                   "Normalized image X coordinate")
+    
+        plt.figure(figsize=(10, 5))
+        for col in RELATIVE_COLUMNS:
+            if df[col].notna().any():
+                plt.plot(df["elapsed_ms"] / 1000, df[col], label=col)
+        if df[RELATIVE_COLUMNS].notna().any().any():
+            plt.legend(fontsize=8)
+        save_chart(output_dir / "relative_iris_over_time.png",
+                   "Iris Position Relative to Eye Corners", "Elapsed time (seconds)",
+                   "Relative coordinate (unitless)")
+    
+        plt.figure(figsize=(10, 5))
+        for col in HEAD_COLUMNS:
+            if df[col].notna().any():
+                plt.plot(df["elapsed_ms"] / 1000, df[col], label=col)
+        if df[HEAD_COLUMNS].notna().any().any():
+            plt.legend(fontsize=8)
+        save_chart(output_dir / "head_rotation_over_time.png",
+                   "Experimental Head-Rotation Proxies", "Elapsed time (seconds)",
+                   "Proxy angle (degrees)")
+    
+        plt.figure(figsize=(10, 5))
+        relative_means = task_summary.groupby(
+            ["task_index", "task_label"], dropna=False
+        )[RELATIVE_COLUMNS].mean()
+        if relative_means.notna().any().any():
+            relative_means.plot(kind="bar", ax=plt.gca())
+            plt.xticks(rotation=35, ha="right")
+            plt.legend(fontsize=8)
+        save_chart(output_dir / "relative_iris_by_task.png",
+                   "Relative Iris Metrics by Task", "Task",
+                   "Mean relative coordinate")
+    
+        plt.figure(figsize=(10, 5))
+        if df["lighting_mean_gray"].notna().any():
+            plt.plot(df["elapsed_ms"] / 1000, df["lighting_mean_gray"],
+                     label="Mean grayscale brightness")
+            plt.plot(df["elapsed_ms"] / 1000, df["lighting_std_gray"],
+                     label="Brightness variation (std)")
+            plt.legend()
+        save_chart(output_dir / "lighting_quality_over_time.png",
+                   "Frame Lighting Quality (Heuristic)", "Elapsed time (seconds)",
+                   "Grayscale intensity (0–255)")
+    
+        plt.figure(figsize=(9, 5))
+        if len(grouped_by_direction):
+            x = np.arange(len(grouped_by_direction))
+            width = 0.2
+            plt.bar(x - 1.5 * width, grouped_by_direction["face_detection_rate_pct"], width, label="Face detected")
+            plt.bar(x - 0.5 * width, grouped_by_direction["left_iris_valid_rate_pct"], width, label="Left iris coordinates valid")
+            plt.bar(x + 0.5 * width, grouped_by_direction["right_iris_valid_rate_pct"], width, label="Right iris coordinates valid")
+            plt.bar(x + 1.5 * width, grouped_by_direction["both_iris_valid_rate_pct"], width, label="Both iris coordinates valid")
+            plt.xticks(x, grouped_by_direction["task_group"].astype(str), rotation=20, ha="right")
+            plt.ylim(0, 100)
+            plt.legend(fontsize=8)
+        save_chart(
+            output_dir / "technical_data_availability_by_task_group.png",
+            "Technical Data Availability by Task Group",
+            "Experimental task group",
+            "Frames with available data (%)"
+        )
+    
+    
     with (output_dir / "summary.json").open("w", encoding="utf-8") as file:
         json.dump(summary, file, indent=2, ensure_ascii=False)
 
