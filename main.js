@@ -287,6 +287,7 @@ let cameraMetadata = {};
 let irisChart = null;
 let qualityChart = null;
 let extendedCharts = [];
+let modelVoteCharts = [];
 let qualityMonitor = null;
 let latestCameraQuality = { ready: false, code: "waiting" };
 
@@ -2453,6 +2454,8 @@ function aggregateSessionPredictions(frameResults, task, capturedFrameCount) {
 function renderAutomaticModelResults(results = [], stageIndex = null, errorMessage = "") {
   const panel = $("automatic-model-result");
   if (!panel) return;
+  modelVoteCharts.forEach(chart => chart.destroy());
+  modelVoteCharts = [];
   panel.replaceChildren();
 
   const heading = document.createElement("strong");
@@ -2502,7 +2505,20 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
       ? "اللقطات التي حللها النموذج: " + (binary.evaluated_frames || 0) + " من " + (binary.captured_frames || 0) + ". التصويت: حول " + (counts.strabismus || 0) + "، دون حول " + (counts.strabismus_free || 0) + "."
       : "Frames analyzed: " + (binary.evaluated_frames || 0) + " of " + (binary.captured_frames || 0) + ". Votes: strabismus " + (counts.strabismus || 0) + ", strabismus-free " + (counts.strabismus_free || 0) + ".";
     resultCard.appendChild(voteSummary);
+    const voteCanvas = document.createElement("canvas");
+    const voteWrap = document.createElement("div");
+    voteWrap.className = "analytics-chart";
+    voteWrap.appendChild(voteCanvas);
+    resultCard.appendChild(voteWrap);
     panel.appendChild(resultCard);
+    modelVoteCharts.push(new Chart(voteCanvas, {
+      type: "bar",
+      data: {
+        labels: [currentLanguage === "ar" ? "حَوَل" : "Strabismus", currentLanguage === "ar" ? "دون حَوَل" : "Strabismus-free"],
+        datasets: [{ label: currentLanguage === "ar" ? "عدد التصويتات" : "Vote count", data: [counts.strabismus || 0, counts.strabismus_free || 0] }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    }));
   }
 
   if (fiveClass) {
@@ -2525,7 +2541,21 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
       ? "اللقطات المحللة: " + (fiveClass.evaluated_frames || 0) + " من " + (fiveClass.captured_frames || 0) + ". " + votes
       : "Frames analyzed: " + (fiveClass.evaluated_frames || 0) + " of " + (fiveClass.captured_frames || 0) + ". " + votes;
     typeCard.appendChild(voteSummary);
+    const classCanvas = document.createElement("canvas");
+    const classWrap = document.createElement("div");
+    classWrap.className = "analytics-chart";
+    classWrap.appendChild(classCanvas);
+    typeCard.appendChild(classWrap);
     panel.appendChild(typeCard);
+    const classLabels = ["esotropia", "exotropia", "hypertropia", "hypotropia", "normal"];
+    modelVoteCharts.push(new Chart(classCanvas, {
+      type: "bar",
+      data: {
+        labels: classLabels.map(displayModelLabel),
+        datasets: [{ label: currentLanguage === "ar" ? "عدد التصويتات" : "Vote count", data: classLabels.map(label => counts[label] || 0) }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    }));
   }
 
 
