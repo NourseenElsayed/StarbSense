@@ -286,6 +286,7 @@ let sessionStartedAt = "";
 let cameraMetadata = {};
 let irisChart = null;
 let qualityChart = null;
+let extendedCharts = [];
 let qualityMonitor = null;
 let latestCameraQuality = { ready: false, code: "waiting" };
 
@@ -1861,6 +1862,8 @@ function renderDashboard() {
     qualityChart.destroy();
     qualityChart = null;
   }
+  extendedCharts.forEach(chart => chart.destroy());
+  extendedCharts = [];
 
   const irisCanvas = $("iris-chart");
   const qualityCanvas = $("quality-chart");
@@ -1974,6 +1977,137 @@ function renderDashboard() {
       }
     }
   });
+
+  const extraContainer = $("extended-analytics-charts");
+  if (extraContainer) {
+    extraContainer.replaceChildren();
+    const time = (sample) => Number(sample.elapsed_ms || 0) / 1000;
+    const valid = (v) => v !== null && v !== "" && Number.isFinite(Number(v));
+    const makeCard = (title, description, type, datasets, options = {}) => {
+      const panel = document.createElement("article");
+      panel.className = "analytics-panel";
+      const heading = document.createElement("h3");
+      heading.textContent = t(title);
+      const note = document.createElement("p");
+      note.textContent = t(description);
+      const wrap = document.createElement("div");
+      wrap.className = "analytics-chart";
+      const canvas = document.createElement("canvas");
+      wrap.appendChild(canvas);
+      panel.append(heading, note, wrap);
+      extraContainer.appendChild(panel);
+      extendedCharts.push(new Chart(canvas, {
+        type,
+        data: { datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom" } },
+          ...options
+        }
+      }));
+    };
+
+    const relativeSeries = [
+      ["Left eye · horizontal", "left_iris_horizontal_relative"],
+      ["Left eye · vertical", "left_iris_vertical_relative"],
+      ["Right eye · horizontal", "right_iris_horizontal_relative"],
+      ["Right eye · vertical", "right_iris_vertical_relative"]
+    ];
+    makeCard("Relative iris position over time",
+      "Experimental iris position relative to eye landmarks; not a clinical alignment measurement.",
+      "line",
+      relativeSeries.map(([label, key]) => ({
+        label: t(label),
+        data: samples.filter(s => valid(s[key])).map(s => ({x: time(s), y: Number(s[key])})),
+        pointRadius: 0,
+        borderWidth: 2,
+        spanGaps: true
+      })),
+      { parsing: false, scales: { x: { type: "linear", title: { display: true, text: t("Elapsed time (seconds)") } } } }
+    );
+
+    const headSeries = [
+      ["Head pitch proxy", "head_rotation_x_proxy_deg"],
+      ["Head yaw proxy", "head_rotation_y_proxy_deg"],
+      ["Head roll proxy", "head_rotation_z_proxy_deg"]
+    ];
+    makeCard("Experimental head rotation over time",
+      "Approximate face-matrix proxies only; not calibrated or clinically validated head measurements.",
+      "line",
+      headSeries.map(([label, key]) => ({
+        label: t(label),
+        data: samples.filter(s => valid(s[key])).map(s => ({x: time(s), y: Number(s[key])})),
+        pointRadius: 0,
+        borderWidth: 2,
+        spanGaps: true
+      })),
+      { parsing: false, scales: { x: { type: "linear", title: { display: true, text: t("Elapsed time (seconds)") } } } }
+    );
+
+    makeCard("Frame lighting quality over time",
+      "Tracks grayscale brightness and variation; changes may affect landmark visibility.",
+      "line",
+      [
+        { label: t("Mean brightness"), data: samples.filter(s => valid(s.lighting_mean_gray)).map(s => ({x: time(s), y: Number(s.lighting_mean_gray)})), pointRadius: 0, borderWidth: 2 },
+        { label: t("Brightness variation"), data: samples.filter(s => valid(s.lighting_std_gray)).map(s => ({x: time(s), y: Number(s.lighting_std_gray)})), pointRadius: 0, borderWidth: 2 }
+      ],
+      { parsing: false, scales: { x: { type: "linear", title: { display: true, text: t("Elapsed time (seconds)") } }, y: { min: 0 } } }
+    );
+
+    const groups = [...new Set(sequence.map(task => task.group))];
+    const groupStats = groups.map(group => {
+      const groupSamples = samples.filter(s => s.task_group === group);
+      const validEyes = groupSamples.filter(s =>
+        valid(s.left_iris_landmark_x) && valid(s.right_iris_landmark_x)
+      ).length;
+      const detectedFaces = groupSamples.filter(s => Number(s.face_landmarks_detected) === 1).length;
+      return { group, total: groupSamples.length, validEyes, detectedFaces };
+    });
+    makeCard("Technical data availability by task group",
+      "Compares recorded frames, detected faces, and frames with both iris landmarks available.",
+      "bar",
+      [
+        { label: t("Recorded frames"), data: groupStats.map(x => ({x: x.group, y: x.total})) },
+        { label: t("Face detected"), data: groupStats.map(x => ({x: x.group, y: x.detectedFaces})) },
+        { label: t("Both iris landmarks valid"), data: groupStats.map(x => ({x: x.group, y: x.validEyes})) }
+      ],
+      { parsing: { xAxisKey: "x", yAxisKey: "y" }, scales: { x: { type: "category" }, y: { beginAtZero: true } } }
+    );
+
+    const taskNames = sequence.map((task, index) => ({...task, index}));
+    const taskRelative = taskNames.map(task => {
+      const taskSamples = samples.filter(s => Number(s.task_index) === task.index + 1);
+      const mean = key => {
+        const vals = taskSamples.map(s => Number(s[key])).filter(Number.isFinite);
+        return vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : null;
+      };
+      return { label: `${task.index + 1}. ${t(task.label)}`, left: mean("left_iris_horizontal_relative"), right: mean("right_iris_horizontal_relative") };
+    });
+    const taskPanel = document.createElement("article");
+    taskPanel.className = "analytics-panel";
+    const taskHeading = document.createElement("h3");
+    taskHeading.textContent = t("Relative iris comparison by task");
+    const taskNote = document.createElement("p");
+    taskNote.textContent = t("Mean relative horizontal iris-position values by protocol task; descriptive only.");
+    const taskWrap = document.createElement("div");
+    taskWrap.className = "analytics-chart";
+    const taskCanvas = document.createElement("canvas");
+    taskWrap.appendChild(taskCanvas);
+    taskPanel.append(taskHeading, taskNote, taskWrap);
+    extraContainer.appendChild(taskPanel);
+    extendedCharts.push(new Chart(taskCanvas, {
+      type: "bar",
+      data: {
+        labels: taskRelative.map(x => x.label),
+        datasets: [
+          { label: t("Left eye · horizontal"), data: taskRelative.map(x => x.left) },
+          { label: t("Right eye · horizontal"), data: taskRelative.map(x => x.right) }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { x: { ticks: { maxRotation: 65, minRotation: 45 } } } }
+    }));
+  }
 }
 
 function csvEscape(value) {
