@@ -56,6 +56,27 @@ class ImageModelApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_live_camera_crops_are_inconclusive_without_running_static_image_models(self):
+        with patch("server.load_image_models") as load_models:
+            response = self.client.post(
+                "/api/model-predict",
+                data={
+                    "task": "binary",
+                    "image": (
+                        io.BytesIO(b"fake-webcam-crop"),
+                        "starbsense-session-eye-pair-binary.jpg",
+                        "image/jpeg",
+                    ),
+                },
+                content_type="multipart/form-data",
+            )
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()
+        self.assertEqual(result["predicted_label"], "inconclusive")
+        self.assertTrue(result["model_evaluation_skipped"])
+        self.assertFalse(result["image_stored"])
+        load_models.assert_not_called()
+
     def test_returns_model_label_and_signed_raw_decision_scores(self):
         artifact = {"model": FakeSvm()}
         with patch("server.load_image_models", return_value={"binary": artifact}), \
