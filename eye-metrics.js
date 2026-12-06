@@ -87,3 +87,60 @@ export function calculateRelativeIris(landmarks, outerIndex, innerIndex, irisInd
     axisAngleDeg: Math.atan2(dy, dx) * 180 / Math.PI
   };
 }
+
+
+// Descriptive, within-session comparison of each eye's response across target tasks.
+// Values are normalized relative iris coordinates, not calibrated gaze angles.
+// No clinical cut-off is applied; this metric is for research review only.
+function median(values) {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function numericSamples(samples, key) {
+  return samples.map(sample => Number(sample[key])).filter(Number.isFinite);
+}
+
+export function summarizeBinocularResponse(samples, protocol) {
+  if (!Array.isArray(samples) || !Array.isArray(protocol)) return null;
+  const centerTaskIndices = new Set(
+    protocol.map((task, index) => task.phase === "center" ? index + 1 : null).filter(Boolean)
+  );
+  const baselineSamples = samples.filter(sample => centerTaskIndices.has(Number(sample.task_index)));
+  const baseline = {
+    leftH: median(numericSamples(baselineSamples, "left_iris_horizontal_relative")),
+    leftV: median(numericSamples(baselineSamples, "left_iris_vertical_relative")),
+    rightH: median(numericSamples(baselineSamples, "right_iris_horizontal_relative")),
+    rightV: median(numericSamples(baselineSamples, "right_iris_vertical_relative"))
+  };
+  if (Object.values(baseline).some(value => value === null)) return null;
+
+  const taskResults = [];
+  protocol.forEach((task, index) => {
+    if (task.phase === "center" || task.phase === "center-return") return;
+    const taskSamples = samples.filter(sample => Number(sample.task_index) === index + 1);
+    const leftH = median(numericSamples(taskSamples, "left_iris_horizontal_relative"));
+    const leftV = median(numericSamples(taskSamples, "left_iris_vertical_relative"));
+    const rightH = median(numericSamples(taskSamples, "right_iris_horizontal_relative"));
+    const rightV = median(numericSamples(taskSamples, "right_iris_vertical_relative"));
+    if ([leftH, leftV, rightH, rightV].some(value => value === null)) return;
+    taskResults.push({
+      taskIndex: index + 1,
+      label: task.label,
+      pairedSamples: taskSamples.length,
+      horizontalDifference: Math.abs((leftH - baseline.leftH) - (rightH - baseline.rightH)),
+      verticalDifference: Math.abs((leftV - baseline.leftV) - (rightV - baseline.rightV))
+    });
+  });
+
+  if (!taskResults.length) return null;
+  return {
+    baselineSamples: baselineSamples.length,
+    pairedTaskCount: taskResults.length,
+    meanHorizontalDifference: taskResults.reduce((sum, item) => sum + item.horizontalDifference, 0) / taskResults.length,
+    meanVerticalDifference: taskResults.reduce((sum, item) => sum + item.verticalDifference, 0) / taskResults.length,
+    tasks: taskResults
+  };
+}
