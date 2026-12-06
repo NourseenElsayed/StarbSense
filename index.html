@@ -134,6 +134,15 @@
             <span>Enable the camera, then select Start adventure.</span>
           </div>
 
+          <div id="session-pause-overlay" class="session-pause-overlay" hidden role="status" aria-live="polite">
+            <div class="session-pause-card">
+              <span class="session-pause-icon" aria-hidden="true">⏸</span>
+              <strong id="session-pause-title">Test paused</strong>
+              <p id="session-pause-message">Keep your face and both eyes visible, and follow the star.</p>
+              <small id="session-pause-hint">The test will resume automatically after tracking is stable.</small>
+            </div>
+          </div>
+
           <div class="progress-track" aria-label="Adventure progress">
             <div id="progress-bar" class="progress-bar"></div>
           </div>
