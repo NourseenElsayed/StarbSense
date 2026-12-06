@@ -13,7 +13,7 @@ python tools/install_trained_models.py "$env:USERPROFILE\Downloads\starbsense_tr
 
 3. Start the backend in one PowerShell window: `python server.py`.
 4. Start the frontend in a second window: `npm install` then `npm run dev`.
-5. Open the Vite address shown in the terminal, allow camera access, and complete the guided session. StarbSense automatically crops eye-pair images from the live camera at protocol stages. After the session, it analyzes up to 17 valid protocol-stage crops with both models and displays the per-frame vote summary. No manual image upload is required. NASNet is optional: if it is unavailable, the two HOG-SVM requests can still complete.
+5. Open the Vite address shown in the terminal, allow camera access, and complete the guided session. StarbSense automatically crops eye-pair images from the live camera at protocol stages. Live-camera classification is currently paused: the static-image HOG-SVM baselines have not been validated on webcam crops against clinical reference labels. The live session still records experimental MediaPipe tracking measurements. The separate image-upload experiment remains available for research exploration only; its output is a dataset label, not a person's diagnosis or a validated screening result.
 
 ## Image requirements
 
