@@ -4,6 +4,7 @@ import Chart from "chart.js/auto";
 import cvModule from "@techstark/opencv-js";
 import { startCameraQualityMonitor, inspectFaceGeometry } from "./quality-monitor.js";
 import { calculateFaceAxis, calculateRelativeIris } from "./eye-metrics.js";
+import { createSessionGuard, getSessionQualityIssue } from "./session-guard.js";
 
 const $ = (id) => document.getElementById(id);
 const PAGE_IDS = ["test", "analysis", "assistant"];
@@ -179,6 +180,10 @@ const cameraStatus = $("camera-status");
 const target = $("target");
 const gameStage = $("game-stage");
 const gameMessage = $("game-message");
+const sessionPauseOverlay = $("session-pause-overlay");
+const sessionPauseTitle = $("session-pause-title");
+const sessionPauseMessage = $("session-pause-message");
+const sessionPauseHint = $("session-pause-hint");
 const progressBar = $("progress-bar");
 const taskLabel = $("task-label");
 const roundCounter = $("round-counter");
@@ -265,11 +270,20 @@ function stopQualityMonitor() {
   qualityMonitor = null;
 }
 
+document.addEventListener("visibilitychange", () => {
+  if (!gameRunning || document.visibilityState === "visible") return;
+  const event = sessionGuard.forcePause("page_hidden");
+  if (event?.type === "pause") pauseAdventure(event.reason, performance.now());
+});
+
+
 let stream = null;
 let landmarker = null;
 let cv = null;
 let cvLoadPromise = null;
 let gameRunning = false;
+let gamePaused = false;
+let pauseStartedAt = 0;
 let cameraReady = false;
 let openCVReady = false;
 let animationId = null;
@@ -291,6 +305,7 @@ let extendedCharts = [];
 let modelVoteCharts = [];
 let qualityMonitor = null;
 let latestCameraQuality = { ready: false, code: "waiting" };
+const sessionGuard = createSessionGuard({ pauseAfterMs: 750, resumeAfterFrames: 8 });
 
 // Temporary canvas used to process a resized camera image.
 const analysisCanvas = document.createElement("canvas");
@@ -1011,8 +1026,77 @@ function getFaceTransformationMatrix(result) {
   }
 }
 
+
+function getSessionPauseCopy(reason) {
+  const ar = currentLanguage === "ar";
+  const copy = {
+    no_face: ar
+      ? ["مش قادرين نشوف الوجه", "ارجع لداخل إطار الكاميرا وخلي وشك ظاهرًا بوضوح."]
+      : ["Face not visible", "Move back into the camera frame and keep your face clearly visible."],
+    eyes_not_clear: ar
+      ? ["العينان مش واضحتين", "خلّي العينين الاتنين ظاهرين للكاميرا، وابعد أي شيء بيغطيهما."]
+      : ["Eyes are not clear", "Keep both eyes visible to the camera and move anything covering them."],
+    too_far: ar
+      ? ["أنت بعيد عن الكاميرا", "قرّب قليلًا لحد ما الوجه والعينين يظهروا بوضوح."]
+      : ["Too far from the camera", "Move a little closer until your face and both eyes are clear."],
+    too_close: ar
+      ? ["أنت قريب جدًا من الكاميرا", "ارجع خطوة صغيرة للخلف."]
+      : ["Too close to the camera", "Move a little farther back."],
+    center_face: ar
+      ? ["خلّي وجهك في المنتصف", "اقعد أمام الكاميرا وخلي وجهك داخل الإطار المحدد."]
+      : ["Center your face", "Sit facing the camera and keep your face inside the guide."],
+    head_straight: ar
+      ? ["واجه الكاميرا", "حرّك رأسك بهدوء ليكون مواجهًا للكاميرا."]
+      : ["Face the camera", "Gently turn your head to face the camera."],
+    page_hidden: ar
+      ? ["ارجع لشاشة الاختبار", "افتح شاشة الاختبار مرة أخرى؛ الجلسة متوقفة مؤقتًا."]
+      : ["Return to the test", "Return to the test screen. The session is paused."],
+    camera_feed: ar
+      ? ["الكاميرا غير متاحة", "تأكد أن الكاميرا تعمل وأن المتصفح لم يوقفها."]
+      : ["Camera feed unavailable", "Make sure the camera is on and the browser has not paused it."]
+  };
+  return copy[reason] || (ar
+    ? ["تم إيقاف الاختبار مؤقتًا", "خلّي وجهك وعينيك ظاهرين واتبع النجمة."]
+    : ["Test paused", "Keep your face and both eyes visible, and follow the star."]);
+}
+
+function pauseAdventure(reason, now = performance.now()) {
+  if (!gameRunning || gamePaused) return;
+  gamePaused = true;
+  pauseStartedAt = now;
+  if (animationId !== null) cancelAnimationFrame(animationId);
+  animationId = null;
+  target.style.display = "none";
+  if (sessionPauseTitle) sessionPauseTitle.textContent = getSessionPauseCopy(reason)[0];
+  if (sessionPauseMessage) sessionPauseMessage.textContent = getSessionPauseCopy(reason)[1];
+  if (sessionPauseHint) sessionPauseHint.textContent = currentLanguage === "ar"
+    ? "الاختبار هيكمل تلقائيًا بعد ما التتبع يستقر لعدة إطارات."
+    : "The test will resume automatically after tracking is stable for several frames.";
+  if (sessionPauseOverlay) sessionPauseOverlay.hidden = false;
+  roundCounter.textContent = currentLanguage === "ar" ? "متوقف مؤقتًا" : "Paused";
+}
+
+function resumeAdventure(now = performance.now()) {
+  if (!gameRunning || !gamePaused) return;
+  startTime += Math.max(0, now - pauseStartedAt);
+  pauseStartedAt = 0;
+  gamePaused = false;
+  lastFrameTime = -1;
+  if (sessionPauseOverlay) sessionPauseOverlay.hidden = true;
+  showTask(Math.max(0, taskIndex));
+  animationId = requestAnimationFrame(runSequence);
+}
+
 function recordFrame(now) {
   if (!gameRunning) return;
+
+  if (document.visibilityState !== "visible" || camera.readyState < 2) {
+    const issue = document.visibilityState !== "visible" ? "page_hidden" : "camera_feed";
+    const event = sessionGuard.update(issue, now);
+    if (event?.type === "pause") pauseAdventure(event.reason, now);
+    frameAnimationId = requestAnimationFrame(recordFrame);
+    return;
+  }
 
   if (
     camera.readyState >= 2 &&
@@ -1025,10 +1109,6 @@ function recordFrame(now) {
     try {
       const result = landmarker.detectForVideo(camera, now);
       const landmarks = result.faceLandmarks?.[0] ?? null;
-
-      processedFrames++;
-
-      if (landmarks) faceFrames++;
 
       // MediaPipe indices are anatomical (subject perspective), not mirrored-preview positions.
       const leftOuter = getPoint(landmarks, 263);
@@ -1052,6 +1132,21 @@ function recordFrame(now) {
           console.warn("Could not parse facial transformation matrix:", error);
         }
       }
+
+      const faceGeometry = inspectFaceGeometry(landmarks, matrixData);
+      const qualityIssue = getSessionQualityIssue(
+        landmarks, faceGeometry, document.visibilityState, camera.readyState >= 2
+      );
+      const guardEvent = sessionGuard.update(qualityIssue, now);
+      if (guardEvent?.type === "pause") pauseAdventure(guardEvent.reason, now);
+      if (guardEvent?.type === "resume") resumeAdventure(now);
+      if (qualityIssue || gamePaused) {
+        frameAnimationId = requestAnimationFrame(recordFrame);
+        return;
+      }
+
+      processedFrames++;
+      if (landmarks) faceFrames++;
 
       const sample = {
         session_id: sessionId,
@@ -1117,7 +1212,7 @@ function recordFrame(now) {
       Object.assign(
         sample,
         calculateAdvancedMetrics(landmarks, matrixData),
-        inspectFaceGeometry(landmarks, matrixData)
+        faceGeometry
       );
       sample.camera_quality_ready_at_start = latestCameraQuality.ready ? 1 : 0;
 
@@ -1155,7 +1250,7 @@ function showTask(index) {
 }
 
 function runSequence() {
-  if (!gameRunning) return;
+  if (!gameRunning || gamePaused) return;
 
   const elapsed = performance.now() - startTime;
   const totalDuration = getProtocolDuration();
@@ -1200,6 +1295,10 @@ function startAdventure() {
   if (!cameraReady || !landmarker || gameRunning || !latestCameraQuality.ready) return;
 
   stopQualityMonitor();
+  sessionGuard.reset();
+  gamePaused = false;
+  pauseStartedAt = 0;
+  if (sessionPauseOverlay) sessionPauseOverlay.hidden = true;
   samples = [];
   latestAnalysis = null;
   const previousFinalCard = $("final-result-card");
@@ -1252,6 +1351,10 @@ function startAdventure() {
 
 function stopAdventure() {
   gameRunning = false;
+  gamePaused = false;
+  pauseStartedAt = 0;
+  sessionGuard.reset();
+  if (sessionPauseOverlay) sessionPauseOverlay.hidden = true;
 
   if (animationId !== null) {
     cancelAnimationFrame(animationId);
