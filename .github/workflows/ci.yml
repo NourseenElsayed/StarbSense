@@ -25,6 +25,9 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Run JavaScript unit tests
+        run: npm run test:js
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
