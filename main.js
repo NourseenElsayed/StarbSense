@@ -5,7 +5,6 @@ import cvModule from "@techstark/opencv-js";
 import { startCameraQualityMonitor, inspectFaceGeometry } from "./quality-monitor.js";
 import { calculateFaceAxis, calculateRelativeIris, summarizeBinocularResponse } from "./eye-metrics.js";
 import { createSessionGuard, getSessionQualityIssue } from "./session-guard.js";
-import { assessPediatricObservations } from "./pediatric-screening.js";
 
 const $ = (id) => document.getElementById(id);
 const PAGE_IDS = ["test", "analysis", "assistant"];
@@ -1547,43 +1546,7 @@ function appendAssistantMessage(message, kind = "assistant") {
 }
 
 
-function renderPediatricObservationResult() {
-  const panel = $("pediatric-observation-result");
-  if (!panel || panel.dataset.reviewed !== "true") return;
-  const result = assessPediatricObservations({
-    ageBand: $("child-age-band")?.value || "unknown",
-    eyeTurn: Boolean($("caregiver-eye-turn")?.checked),
-    headTiltOrEyeClosure: Boolean($("caregiver-head-posture")?.checked),
-    poorTracking: Boolean($("caregiver-poor-tracking")?.checked),
-    familyHistory: Boolean($("caregiver-family-history")?.checked)
-  });
-  const ar = currentLanguage === "ar";
-  const messages = {
-    eye_turn_after_four_months: ar
-      ? "ملاحظة انحراف العين بعد عمر 4 أشهر تستحق فحصًا لدى طبيب عيون أطفال. الحول المتقطع قد لا يظهر أثناء جلسة قصيرة؛ لذلك لا تستخدمي نتيجة تبدو طبيعية لاستبعاده."
-      : "An observed eye turn after 4 months of age should be assessed by a pediatric eye-care professional. Intermittent misalignment may not appear during a short session, so a reassuring-looking StarbSense session cannot rule it out.",
-    observed_signs: ar
-      ? "الملاحظات المحددة تستحق مناقشتها مع طبيب عيون أطفال وترتيب فحص شامل. StarbSense لا ينفذ اختبار التغطية أو فحص انعكاس الضوء القرني، ولا يمكنه تأكيد الحول أو استبعاده."
-      : "The selected observations should be discussed with a pediatric eye-care professional and followed by a comprehensive eye assessment. StarbSense does not perform a cover test or corneal light-reflex examination and cannot confirm or rule out strabismus.",
-    tracking_under_three_months: ar
-      ? "تتطور مهارات تثبيت النظر والتتبع خلال الأشهر الأولى. اذكري ملاحظتك لطبيب الأطفال؛ وإذا استمر ضعف التتبع بعد عمر 3 أشهر فينبغي طلب تقييم للعين."
-      : "Fixation and following skills are still developing during the first months. Mention your observation to the child's clinician; if the child is not tracking well after 3 months, an eye assessment is recommended.",
-    family_history: ar
-      ? "التاريخ العائلي للحول أو كسل العين مهم ذكره في الزيارة الطبية. حافظوا على فحوصات العين الدورية المناسبة للعمر، واسألوا الطبيب إن كان يلزم تقييم أبكر."
-      : "A family history of strabismus or amblyopia is important to mention at the child's eye-care visit. Keep age-appropriate routine screening and ask the clinician whether earlier assessment is appropriate.",
-    no_observation: ar
-      ? "لم يتم تحديد ملاحظات في القائمة. هذا لا يعني أن العينين سليمتان ولا يستبعد الحول المتقطع؛ استمروا في فحوصات العين الدورية المناسبة للعمر."
-      : "No observations were selected. This does not mean the eyes are healthy and does not rule out intermittent strabismus; continue age-appropriate routine eye screening."
-  };
-  panel.textContent = messages[result.messageKey];
-  panel.hidden = false;
-}
 
-$("review-pediatric-observations")?.addEventListener("click", () => {
-  const panel = $("pediatric-observation-result");
-  if (panel) panel.dataset.reviewed = "true";
-  renderPediatricObservationResult();
-});
 
 function updateCareGuidance(level = "general") {
   const panel = $("care-guidance");
@@ -2793,21 +2756,56 @@ async function finalizeAutomaticEyeCrops() {
   const heading = document.createElement("strong");
   heading.className = "automatic-result-heading";
   heading.textContent = currentLanguage === "ar"
-    ? "تحليل جلسة الكاميرا"
-    : "Camera-session analysis";
+    ? "نتيجة تحليل جلسة الكاميرا"
+    : "Camera-session analysis result";
   panel.appendChild(heading);
 
   const summary = document.createElement("p");
   summary.textContent = currentLanguage === "ar"
-    ? "تم تسجيل معالم الوجه والقزحيتين وقياسات جودة الإطارات. عدد قصاصات العينين الصالحة التي جُهزت محليًا: " + validEntries.length + " من 17 مرحلة."
+    ? "تم تسجيل معالم الوجه والقزحيتين وقياسات جودة الإطارات. قصاصات العينين الصالحة التي جُهزت محليًا: " + validEntries.length + " من 17 مرحلة."
     : "Face and iris landmarks plus frame-quality measurements were recorded. Usable eye-region crops prepared locally: " + validEntries.length + " of 17 stages.";
   panel.appendChild(summary);
+
+  const resultCard = document.createElement("section");
+  resultCard.className = "automatic-diagnosis-card is-inconclusive";
+  const resultLabel = document.createElement("span");
+  resultLabel.className = "automatic-diagnosis-kicker";
+  resultLabel.textContent = currentLanguage === "ar" ? "المؤشر التجريبي لوجود الحَوَل" : "Experimental strabismus indicator";
+  resultCard.appendChild(resultLabel);
+
+  const resultValue = document.createElement("strong");
+  resultValue.className = "automatic-diagnosis-value";
+  resultValue.textContent = currentLanguage === "ar" ? "النتيجة غير حاسمة حاليًا" : "Inconclusive at this stage";
+  resultCard.appendChild(resultValue);
+
+  const resultDetail = document.createElement("small");
+  resultDetail.textContent = currentLanguage === "ar"
+    ? "لا يمكن للجلسة الحالية تحديد وجود الحَوَل أو عدمه؛ لم يتم التحقق من أداء مصنفات الصور على لقطات كاميرا الويب."
+    : "This session cannot determine whether strabismus is present or absent; the image classifiers have not been validated on webcam captures.";
+  resultCard.appendChild(resultDetail);
+  panel.appendChild(resultCard);
+
+  const typeCard = document.createElement("section");
+  typeCard.className = "automatic-type-card";
+  const typeHeading = document.createElement("strong");
+  typeHeading.textContent = currentLanguage === "ar" ? "التصنيف التجريبي ونوع الحَوَل" : "Experimental classification and subtype";
+  typeCard.appendChild(typeHeading);
+  const typeValue = document.createElement("p");
+  typeValue.className = "automatic-type-value";
+  typeValue.textContent = currentLanguage === "ar" ? "غير متاح لجلسة الكاميرا المباشرة حاليًا" : "Not available for live-camera sessions yet";
+  typeCard.appendChild(typeValue);
+  const confidence = document.createElement("small");
+  confidence.textContent = currentLanguage === "ar"
+    ? "درجة الثقة: غير متاحة؛ لن نعرض قيمة غير محسوبة أو غير معتمدة."
+    : "Model confidence: unavailable; no uncomputed or unvalidated score is displayed.";
+  typeCard.appendChild(confidence);
+  panel.appendChild(typeCard);
 
   const notice = document.createElement("p");
   notice.className = "automatic-result-note";
   notice.textContent = currentLanguage === "ar"
-    ? "لم يتم تشغيل مصنف الحَوَل على لقطات الكاميرا؛ لأن نماذج الصور الثابتة لم يتم التحقق منها على صور كاميرا الويب أو مقابل تقييم طبي مرجعي. لذلك لا يعرض StarbSense حكمًا بوجود الحَوَل أو عدمه."
-    : "The strabismus image classifiers were not run on webcam frames because the static-image models have not been validated on webcam captures or against clinical reference assessments. StarbSense therefore does not label a person as having or not having strabismus.";
+    ? "لا تُشغّل النماذج الحالية على لقطات الكاميرا؛ فهي مدرّبة على صور ثابتة ولم يتم التحقق من أدائها على صور كاميرا الويب أو مقابل تقييم طبي مرجعي. لذلك لا يعرض StarbSense حكمًا بوجود الحَوَل أو عدمه أو نوعه. القياسات والرسوم أدناه تجريبية ولا تُعد تشخيصًا طبيًا."
+    : "The current models are not run on webcam frames. They were trained on static images and have not been validated on webcam captures against clinical reference assessments. StarbSense therefore does not label strabismus as present or absent or assign a subtype. The measurements and charts below are experimental, not a medical diagnosis.";
   panel.appendChild(notice);
   panel.hidden = false;
 }
