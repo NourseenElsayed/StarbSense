@@ -53,6 +53,16 @@ def extract_feature(image_bytes: bytes) -> np.ndarray:
     return feature.reshape(-1)
 
 
+def wilson_interval(successes: int, total: int, z: float = 1.96) -> list[float]:
+    if total <= 0:
+        return [0.0, 0.0]
+    proportion = successes / total
+    denominator = 1 + z * z / total
+    center = (proportion + z * z / (2 * total)) / denominator
+    margin = z * np.sqrt(proportion * (1 - proportion) / total + z * z / (4 * total * total)) / denominator
+    return [float(center - margin), float(center + margin)]
+
+
 def metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     matrix = confusion_matrix(y_true, y_pred, labels=[0, 1])
     tn, fp, fn, tp = (int(value) for value in matrix.ravel())
@@ -65,6 +75,11 @@ def metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
         "specificity_strabismus_free": float(recall_score(y_true, y_pred, pos_label=0)),
         "precision_strabismus": float(precision_score(y_true, y_pred, pos_label=1, zero_division=0)),
         "f1_strabismus": float(f1_score(y_true, y_pred, pos_label=1, zero_division=0)),
+        "wilson_95_ci": {
+            "sensitivity": wilson_interval(tp, tp + fn),
+            "specificity": wilson_interval(tn, tn + fp),
+            "accuracy": wilson_interval(tp + tn, len(y_true)),
+        },
         "counts": {"true_negative": tn, "false_positive": fp, "false_negative": fn, "true_positive": tp},
     }
 
