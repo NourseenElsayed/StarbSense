@@ -67,3 +67,7 @@ Bright-pixel candidates are not verified corneal reflections.
 Python summary fields include frame counts, face-detection rate, separate left/right/bilateral iris-coordinate availability, out-of-range coordinate count, timestamp ordering/duplicates, sampling intervals, task coverage, relative-feature availability, head-proxy summaries, and lighting summaries.
 
 The Python analysis sorts valid rows by elapsed time for plots but calculates timestamp-order errors from the original row order. Missing data remain missing (NaN) in statistical calculations.
+
+| `binocular_response_difference_horizontal` / `binocular_response_difference_vertical` | Experimental per-task difference between each eye's target-response displacement relative to center fixation. Normalized research units only; no clinical cut-off is established. |
+
+Caregiver observation answers are held only in the current browser session. They are not included in session CSV exports or sent to the API.
