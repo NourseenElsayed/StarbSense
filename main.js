@@ -2468,7 +2468,7 @@ function queueAutomaticEyeCrop(landmarks, stageIndex) {
   automaticEyeCrops.set(stageIndex, blobPromise);
 }
 
-async function requestAutomaticModelPrediction(blob, task) {
+async function requestAutomaticModelPrediction(blob, task = "both") {
   const payload = new FormData();
   payload.append("image", blob, `starbsense-session-eye-pair-${task}.jpg`);
   payload.append("task", task);
@@ -2747,67 +2747,47 @@ async function finalizeAutomaticEyeCrops() {
   automaticEyeCropCount = validEntries.length;
   renderSimpleFinalResult(latestAnalysis);
 
-  // Static-image classifiers are not validated on webcam captures. Keep the
-  // live camera workflow measurement-only; never turn these crops into a label.
   const panel = $("automatic-model-result");
   if (!panel) return;
-  panel.replaceChildren();
 
-  const heading = document.createElement("strong");
-  heading.className = "automatic-result-heading";
-  heading.textContent = currentLanguage === "ar"
-    ? "نتيجة تحليل جلسة الكاميرا"
-    : "Camera-session analysis result";
-  panel.appendChild(heading);
+  if (validEntries.length < 3) {
+    renderAutomaticModelResults([], null,
+      currentLanguage === "ar"
+        ? "عدد قصاصات العينين الصالحة أقل من الحد الأدنى المطلوب (3)."
+        : "Fewer than the 3 usable eye-pair crops required for an experimental session summary were captured."
+    );
+    return;
+  }
 
-  const summary = document.createElement("p");
-  summary.textContent = currentLanguage === "ar"
-    ? "تم تسجيل معالم الوجه والقزحيتين وقياسات جودة الإطارات. قصاصات العينين الصالحة التي جُهزت محليًا: " + validEntries.length + " من 17 مرحلة."
-    : "Face and iris landmarks plus frame-quality measurements were recorded. Usable eye-region crops prepared locally: " + validEntries.length + " of 17 stages.";
-  panel.appendChild(summary);
+  const frameResults = [];
+  const failures = [];
+  for (const entry of validEntries) {
+    try {
+      const response = await requestAutomaticModelPrediction(entry.blob, "both");
+      const predictions = response.predictions || {};
+      frameResults.push({
+        stageIndex: entry.stageIndex,
+        binary: predictions.binary,
+        five_class: predictions.five_class
+      });
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error));
+    }
+  }
 
-  const resultCard = document.createElement("section");
-  resultCard.className = "automatic-diagnosis-card is-inconclusive";
-  const resultLabel = document.createElement("span");
-  resultLabel.className = "automatic-diagnosis-kicker";
-  resultLabel.textContent = currentLanguage === "ar" ? "المؤشر التجريبي لوجود الحَوَل" : "Experimental strabismus indicator";
-  resultCard.appendChild(resultLabel);
+  if (!frameResults.length) {
+    renderAutomaticModelResults([], null, failures[0] || "No model predictions were returned.");
+    return;
+  }
 
-  const resultValue = document.createElement("strong");
-  resultValue.className = "automatic-diagnosis-value";
-  resultValue.textContent = currentLanguage === "ar" ? "النتيجة غير حاسمة حاليًا" : "Inconclusive at this stage";
-  resultCard.appendChild(resultValue);
-
-  const resultDetail = document.createElement("small");
-  resultDetail.textContent = currentLanguage === "ar"
-    ? "لا يمكن للجلسة الحالية تحديد وجود الحَوَل أو عدمه؛ لم يتم التحقق من أداء مصنفات الصور على لقطات كاميرا الويب."
-    : "This session cannot determine whether strabismus is present or absent; the image classifiers have not been validated on webcam captures.";
-  resultCard.appendChild(resultDetail);
-  panel.appendChild(resultCard);
-
-  const typeCard = document.createElement("section");
-  typeCard.className = "automatic-type-card";
-  const typeHeading = document.createElement("strong");
-  typeHeading.textContent = currentLanguage === "ar" ? "التصنيف التجريبي ونوع الحَوَل" : "Experimental classification and subtype";
-  typeCard.appendChild(typeHeading);
-  const typeValue = document.createElement("p");
-  typeValue.className = "automatic-type-value";
-  typeValue.textContent = currentLanguage === "ar" ? "غير متاح لجلسة الكاميرا المباشرة حاليًا" : "Not available for live-camera sessions yet";
-  typeCard.appendChild(typeValue);
-  const confidence = document.createElement("small");
-  confidence.textContent = currentLanguage === "ar"
-    ? "درجة الثقة: غير متاحة؛ لن نعرض قيمة غير محسوبة أو غير معتمدة."
-    : "Model confidence: unavailable; no uncomputed or unvalidated score is displayed.";
-  typeCard.appendChild(confidence);
-  panel.appendChild(typeCard);
-
-  const notice = document.createElement("p");
-  notice.className = "automatic-result-note";
-  notice.textContent = currentLanguage === "ar"
-    ? "لا تُشغّل النماذج الحالية على لقطات الكاميرا؛ فهي مدرّبة على صور ثابتة ولم يتم التحقق من أدائها على صور كاميرا الويب أو مقابل تقييم طبي مرجعي. لذلك لا يعرض StarbSense حكمًا بوجود الحَوَل أو عدمه أو نوعه. القياسات والرسوم أدناه تجريبية ولا تُعد تشخيصًا طبيًا."
-    : "The current models are not run on webcam frames. They were trained on static images and have not been validated on webcam captures against clinical reference assessments. StarbSense therefore does not label strabismus as present or absent or assign a subtype. The measurements and charts below are experimental, not a medical diagnosis.";
-  panel.appendChild(notice);
-  panel.hidden = false;
+  const binary = aggregateSessionPredictions(frameResults, "binary", validEntries.length);
+  const fiveClass = aggregateSessionPredictions(frameResults, "five_class", validEntries.length);
+  const errorMessage = failures.length
+    ? (currentLanguage === "ar"
+        ? "تعذّر تحليل بعض اللقطات (" + failures.length + "): " + failures[0]
+        : failures.length + " frame(s) could not be analyzed: " + failures[0])
+    : "";
+  renderAutomaticModelResults([binary, fiveClass], null, errorMessage);
 }
 
 
