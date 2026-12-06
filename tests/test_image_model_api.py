@@ -74,16 +74,16 @@ class ImageModelApiTests(unittest.TestCase):
             with patch("server.extract_eye_pair_features", return_value=np.zeros((1, 4356))):
                 response = self.client.post(
                     "/api/model-predict",
-                data={
-                    "task": "both",
-                    "image": (
-                        io.BytesIO(b"fake-webcam-crop"),
-                        "starbsense-session-eye-pair-both.jpg",
-                        "image/jpeg",
-                    ),
-                },
-                content_type="multipart/form-data",
-            )
+                    data={
+                        "task": "both",
+                        "image": (
+                            io.BytesIO(b"fake-webcam-crop"),
+                            "starbsense-session-eye-pair-both.jpg",
+                            "image/jpeg",
+                        ),
+                    },
+                    content_type="multipart/form-data",
+                )
         self.assertEqual(response.status_code, 200)
         result = response.get_json()
         self.assertEqual(result["predictions"]["binary"]["predicted_label"], "strabismus")
