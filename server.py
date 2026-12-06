@@ -185,30 +185,6 @@ def predict_eye_pair_image():
     if task != "both" and task not in MODEL_FILES:
         return jsonify({"error": "Choose a supported research model."}), 400
 
-    # The current training datasets contain static eye-pair images only. They do not
-    # represent webcam crops captured during StarbSense's 17-position protocol.
-    # Never apply these static-image classifiers to live session crops until a
-    # separately labeled and independently evaluated webcam dataset is available.
-    if image_file.filename.startswith("starbsense-session-eye-pair-"):
-        reason = (
-            "Live webcam inference is disabled: the available classifiers were trained "
-            "on static image datasets and have not been validated on StarbSense webcam "
-            "crops or against clinical reference assessments."
-        )
-        skipped = {
-            model_task: {
-                "task": model_task,
-                "model_evaluation_skipped": True,
-                "reason": reason,
-            }
-            for model_task in (list(MODEL_FILES) if task == "both" else [task])
-        }
-        response = {"task": task, "image_stored": False, "predictions": skipped}
-        if task != "both":
-            response.update(skipped[task])
-            response.pop("predictions", None)
-        return jsonify(response)
-
     image_bytes = image_file.read()
     if not image_bytes:
         return jsonify({"error": "The selected image is empty."}), 400

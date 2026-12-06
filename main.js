@@ -5,6 +5,8 @@ import cvModule from "@techstark/opencv-js";
 import { startCameraQualityMonitor, inspectFaceGeometry } from "./quality-monitor.js";
 import { calculateFaceAxis, calculateRelativeIris, summarizeBinocularResponse } from "./eye-metrics.js";
 import { createSessionGuard, getSessionQualityIssue } from "./session-guard.js";
+import { getSquareEyeCropRect } from "./eye-crop.js";
+import { aggregateSessionPredictions } from "./session-predictions.js";
 
 const $ = (id) => document.getElementById(id);
 const PAGE_IDS = ["test", "analysis", "assistant"];
@@ -2444,25 +2446,28 @@ function queueAutomaticEyeCrop(landmarks, stageIndex) {
   if (points.length < 12) return;
   const xs = points.map(point => point.x * frame.width);
   const ys = points.map(point => point.y * frame.height);
-  const span = Math.max(...xs) - Math.min(...xs);
-  if (!Number.isFinite(span) || span < frame.width * 0.08) return;
+  const cropRect = getSquareEyeCropRect(frame.width, frame.height, xs, ys);
+  if (!cropRect) return;
 
-  const padX = span * 0.10;
-  const padY = span * 0.22;
-  const left = Math.max(0, Math.floor(Math.min(...xs) - padX));
-  const right = Math.min(frame.width, Math.ceil(Math.max(...xs) + padX));
-  const top = Math.max(0, Math.floor(Math.min(...ys) - padY));
-  const bottom = Math.min(frame.height, Math.ceil(Math.max(...ys) + padY));
-  const width = right - left;
-  const height = bottom - top;
-  if (width < 32 || height < 32) return;
-
+  // Keep the camera crop square before the API resizes it to 96x96.
+  // This avoids stretching a wide binocular crop into the square shape
+  // used by the static-image training pipeline.
   const crop = document.createElement("canvas");
-  crop.width = width;
-  crop.height = height;
+  crop.width = cropRect.size;
+  crop.height = cropRect.size;
   const context = crop.getContext("2d");
   if (!context) return;
-  context.drawImage(frame, left, top, width, height, 0, 0, width, height);
+  context.drawImage(
+    frame,
+    cropRect.x,
+    cropRect.y,
+    cropRect.size,
+    cropRect.size,
+    0,
+    0,
+    cropRect.size,
+    cropRect.size
+  );
 
   const blobPromise = new Promise(resolve => crop.toBlob(resolve, "image/jpeg", 0.9))
     .then(blob => blob && blob.size <= 4 * 1024 * 1024 ? blob : null)
@@ -2514,40 +2519,6 @@ function aggregateMendeleyNasnetOutputs(frameResults, capturedFrameCount) {
     class_mapping_verified: false,
     evaluated_frames: vectors.length,
     captured_frames: capturedFrameCount
-  };
-}
-
-function aggregateSessionPredictions(frameResults, task, capturedFrameCount) {
-  const taskResults = frameResults.map(frame => frame[task]).filter(Boolean);
-  const skipped = taskResults.find(result => result.model_evaluation_skipped);
-  if (skipped) {
-    return {
-      task,
-      predicted_label: "inconclusive",
-      vote_counts: {},
-      evaluated_frames: 0,
-      captured_frames: capturedFrameCount,
-      model_evaluation_skipped: true,
-      reason: skipped.reason || ""
-    };
-  }
-
-  const predictions = taskResults
-    .filter(result => typeof result.predicted_label === "string");
-  const voteCounts = {};
-  for (const result of predictions) {
-    voteCounts[result.predicted_label] = (voteCounts[result.predicted_label] || 0) + 1;
-  }
-  const ranked = Object.entries(voteCounts).sort((a, b) => b[1] - a[1]);
-  const hasMajority = ranked.length > 0 && (ranked.length === 1 || ranked[0][1] > ranked[1][1]);
-  return {
-    task,
-    predicted_label: hasMajority ? ranked[0][0] : "inconclusive",
-    vote_counts: voteCounts,
-    evaluated_frames: predictions.length,
-    captured_frames: capturedFrameCount,
-    model_evaluation_skipped: false,
-    reason: ""
   };
 }
 
@@ -2604,8 +2575,8 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
     const resultValue = document.createElement("strong");
     resultValue.className = "automatic-diagnosis-value";
     resultValue.textContent = currentLanguage === "ar"
-      ? (!hasBinaryVote ? "مخرجات النموذج غير حاسمة؛ لا توجد فئة ذات أغلبية" : "الفئة الأكثر تكرارًا في مخرجات النموذج: " + (predictsStrabismus ? "strabismus" : "strabismus-free"))
-      : (!hasBinaryVote ? "Experimental model output is inconclusive" : "Most frequent experimental model label: " + binary.predicted_label);
+      ? (!hasBinaryVote ? "مخرجات النموذج غير حاسمة؛ عدد اللقطات أو اتفاق التصويت غير كافٍ" : "الفئة الأكثر تكرارًا في مخرجات النموذج: " + (predictsStrabismus ? "strabismus" : "strabismus-free"))
+      : (!hasBinaryVote ? "Experimental model output is inconclusive: too few frames or insufficient vote agreement" : "Most frequent experimental model label: " + binary.predicted_label);
     resultCard.appendChild(resultValue);
 
     const counts = binary.vote_counts || {};
