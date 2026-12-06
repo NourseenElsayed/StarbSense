@@ -176,73 +176,64 @@ def predict_eye_pair_image():
         return jsonify({"error": "The selected file must be an image."}), 400
 
     task = request.form.get("task", "binary")
-    if task not in MODEL_FILES:
+    if task != "both" and task not in MODEL_FILES:
         return jsonify({"error": "Choose a supported research model."}), 400
 
     image_bytes = image_file.read()
     if not image_bytes:
         return jsonify({"error": "The selected image is empty."}), 400
 
-    # The HOG-SVM baselines were evaluated on static, pre-cropped dataset images.
-    # Their transfer to automatically cropped webcam frames has not been validated.
-    # Never present these unvalidated live-camera predictions as a person's result.
-    if image_file.filename.startswith("starbsense-session-eye-pair-"):
-        return jsonify({
-            "task": task,
-            "predicted_label": "inconclusive",
-            "decision_scores": {},
-            "score_type": "not calculated",
-            "model_input": "automatic webcam eye-pair crop",
-            "model_evaluation_skipped": True,
-            "reason": (
-                "Live-camera inference is paused because the static-image models "
-                "have not been validated on webcam crops or against clinical reference labels."
-            ),
-            "image_stored": False,
-            "interpretation": (
-                "No conclusion about eye alignment can be drawn from this frame. "
-                "This research prototype cannot diagnose or rule out strabismus."
-            )
-        })
-
     try:
         models = load_image_models()
         features = extract_eye_pair_features(image_bytes)
-        model = models[task]["model"]
-        predicted_label = str(model.predict(features)[0])
-        raw_scores = np.asarray(model.decision_function(features)).reshape(-1).tolist()
-        labels = list(map(str, model.classes_))
-        if len(labels) == 2 and len(raw_scores) == 1:
-            margin = float(raw_scores[0])
-            score_by_label = {
-                labels[0]: round(-margin, 5),
-                labels[1]: round(margin, 5),
-            }
-        elif len(labels) == len(raw_scores):
-            score_by_label = {
-                label: round(float(score), 5)
-                for label, score in zip(labels, raw_scores)
-            }
-        else:
-            raise ValueError("The model returned an unexpected decision-score shape.")
+        selected_tasks = list(MODEL_FILES) if task == "both" else [task]
+        predictions = {}
 
-        return jsonify({
+        for model_task in selected_tasks:
+            model = models[model_task]["model"]
+            predicted_label = str(model.predict(features)[0])
+            raw_scores = np.asarray(model.decision_function(features)).reshape(-1).tolist()
+            labels = list(map(str, model.classes_))
+            if len(labels) == 2 and len(raw_scores) == 1:
+                margin = float(raw_scores[0])
+                score_by_label = {
+                    labels[0]: round(-margin, 5),
+                    labels[1]: round(margin, 5),
+                }
+            elif len(labels) == len(raw_scores):
+                score_by_label = {
+                    label: round(float(score), 5)
+                    for label, score in zip(labels, raw_scores)
+                }
+            else:
+                raise ValueError(f"The {model_task} model returned an unexpected decision-score shape.")
+
+            predictions[model_task] = {
+                "task": model_task,
+                "predicted_label": predicted_label,
+                "decision_scores": score_by_label,
+                "score_type": "SVM decision score (not a probability or confidence)",
+            }
+
+        response = {
             "task": task,
-            "predicted_label": predicted_label,
-            "decision_scores": score_by_label,
-            "score_type": "SVM decision score (not a probability or confidence)",
             "model_input": "one pre-cropped eye-pair image, resized to 96x96 grayscale HOG features",
             "image_stored": False,
             "interpretation": (
-                "Exploratory model output for this uploaded image only. "
-                "It is not a diagnosis, a screening result, or a substitute for an eye-care examination."
+                "Experimental image-model output only. These static-image baselines "
+                "have not been validated on live webcam crops or against an independent "
+                "clinical reference standard. They cannot diagnose or rule out strabismus."
             ),
-        })
+        }
+        if task == "both":
+            response["predictions"] = predictions
+        else:
+            response.update(predictions[task])
+        return jsonify(response)
     except FileNotFoundError as error:
         return jsonify({"error": str(error)}), 503
     except (ValueError, KeyError) as error:
-        app.logger.exception("StarbSense model prediction rejected (%s)", type(error).__name__)
-        return jsonify({"error": str(error), "error_type": type(error).__name__}), 400
+        return jsonify({"error": str(error)}), 400
     except Exception:
         app.logger.exception("StarbSense image-model inference failed")
         return jsonify({"error": "Image-model inference failed. Check the Python server terminal."}), 500
