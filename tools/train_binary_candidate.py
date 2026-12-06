@@ -35,7 +35,7 @@ HOG = cv2.HOGDescriptor((96, 96), (16, 16), (8, 8), (8, 8), 9)
 
 
 def source_group(filename: str, label: str) -> str:
-    match = re.match(r"(.*?)_jpg\\.rf\\.", Path(filename).name)
+    match = re.match(r"(.*?)_jpg\.rf\.", Path(filename).name)
     source_id = match.group(1) if match else Path(filename).stem
     return f"{label}:{source_id}"
 
