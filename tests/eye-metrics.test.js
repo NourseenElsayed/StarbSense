@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateRelativeIris } from "../eye-metrics.js";
+import { calculateFaceAxis, calculateRelativeIris } from "../eye-metrics.js";
 
 function landmarks() {
   return Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
@@ -49,4 +49,33 @@ test("missing or degenerate landmarks return null metrics", () => {
   assert.equal(result.horizontal, null);
   assert.equal(result.vertical, null);
   assert.equal(result.eyeWidth, null);
+});
+
+test("shared face axis compensates for head roll", () => {
+  const points = landmarks();
+  const angle = Math.PI / 6;
+  const axis = { x: Math.cos(angle), y: Math.sin(angle) };
+  const halfEye = 0.04;
+  const rightCenter = { x: 0.38, y: 0.44 };
+  const leftCenter = { x: 0.62, y: 0.56 };
+
+  // Build each eye along the same rolled facial horizontal axis.
+  points[33] = { x: rightCenter.x - halfEye * axis.x, y: rightCenter.y - halfEye * axis.y };
+  points[133] = { x: rightCenter.x + halfEye * axis.x, y: rightCenter.y + halfEye * axis.y };
+  points[263] = { x: leftCenter.x + halfEye * axis.x, y: leftCenter.y + halfEye * axis.y };
+  points[362] = { x: leftCenter.x - halfEye * axis.x, y: leftCenter.y - halfEye * axis.y };
+
+  // Both irises shift equally along the shared face axis.
+  points[468] = { x: rightCenter.x - 0.01 * axis.x, y: rightCenter.y - 0.01 * axis.y };
+  points[473] = { x: leftCenter.x - 0.01 * axis.x, y: leftCenter.y - 0.01 * axis.y };
+
+  const faceAxis = calculateFaceAxis(points);
+  assert.ok(Math.abs(faceAxis.x - axis.x) < 1e-9);
+  assert.ok(Math.abs(faceAxis.y - axis.y) < 1e-9);
+
+  const right = calculateRelativeIris(points, 33, 133, 468, faceAxis);
+  const left = calculateRelativeIris(points, 263, 362, 473, faceAxis);
+  assert.ok(Math.abs(right.horizontal - left.horizontal) < 1e-9);
+  assert.ok(Math.abs(right.vertical) < 1e-9);
+  assert.ok(Math.abs(left.vertical) < 1e-9);
 });
