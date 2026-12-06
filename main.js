@@ -3,6 +3,7 @@ import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import Chart from "chart.js/auto";
 import cvModule from "@techstark/opencv-js";
 import { startCameraQualityMonitor, inspectFaceGeometry } from "./quality-monitor.js";
+import { calculateRelativeIris } from "./eye-metrics.js";
 
 const $ = (id) => document.getElementById(id);
 const PAGE_IDS = ["test", "analysis", "assistant"];
@@ -694,54 +695,6 @@ function getLandmarkXY(landmarks, index) {
   return { x, y };
 }
 
-function calculateRelativeIris(landmarks, outerIndex, innerIndex, irisIndex) {
-  const outer = getLandmarkXY(landmarks, outerIndex);
-  const inner = getLandmarkXY(landmarks, innerIndex);
-  const iris = getLandmarkXY(landmarks, irisIndex);
-
-  if (!outer || !inner || !iris) {
-    return {
-      horizontal: null,
-      vertical: null,
-      eyeWidth: null,
-      axisAngleDeg: null,
-    };
-  }
-
-  const axisX = inner.x - outer.x;
-  const axisY = inner.y - outer.y;
-  const irisX = iris.x - outer.x;
-  const irisY = iris.y - outer.y;
-
-  const lengthSquared = axisX * axisX + axisY * axisY;
-  const eyeWidth = Math.sqrt(lengthSquared);
-
-  // Reject missing, degenerate, or implausibly tiny eye-axis measurements.
-  if (!Number.isFinite(eyeWidth) || eyeWidth < 0.005) {
-    return {
-      horizontal: null,
-      vertical: null,
-      eyeWidth: null,
-      axisAngleDeg: null,
-    };
-  }
-
-  // Projection along the eye-corner axis.
-  const horizontal =
-    (irisX * axisX + irisY * axisY) / lengthSquared;
-
-  // Signed perpendicular displacement, normalized by eye-axis length.
-  const vertical =
-    (axisX * irisY - axisY * irisX) / lengthSquared;
-
-  return {
-    horizontal,
-    vertical,
-    eyeWidth,
-    axisAngleDeg: Math.atan2(axisY, axisX) * 180 / Math.PI,
-  };
-}
-
 function calculateHeadRotationProxies(matrixData) {
   const empty = {
     head_rotation_x_proxy_deg: null,
@@ -800,8 +753,9 @@ function calculateHeadRotationProxies(matrixData) {
 }
 
 function calculateAdvancedMetrics(landmarks, matrixData) {
-  const left = calculateRelativeIris(landmarks, 33, 133, 468);
-  const right = calculateRelativeIris(landmarks, 362, 263, 473);
+  // MediaPipe Face Mesh: subject-left = 263/362/473; subject-right = 33/133/468.
+  const left = calculateRelativeIris(landmarks, 263, 362, 473);
+  const right = calculateRelativeIris(landmarks, 33, 133, 468);
 
   return {
     left_iris_horizontal_relative: left.horizontal,
@@ -986,12 +940,13 @@ function analyzeBrightPixels(landmarks) {
       cv.THRESH_BINARY
     );
 
-    const leftOuter = getPoint(landmarks, 33);
-    const leftInner = getPoint(landmarks, 133);
-    const rightInner = getPoint(landmarks, 362);
-    const rightOuter = getPoint(landmarks, 263);
-    const leftIris = getPoint(landmarks, 468);
-    const rightIris = getPoint(landmarks, 473);
+    // MediaPipe indices are anatomical (subject perspective), not mirrored-preview positions.
+    const leftOuter = getPoint(landmarks, 263);
+    const leftInner = getPoint(landmarks, 362);
+    const rightInner = getPoint(landmarks, 133);
+    const rightOuter = getPoint(landmarks, 33);
+    const leftIris = getPoint(landmarks, 473);
+    const rightIris = getPoint(landmarks, 468);
 
     const leftEyeWidth = distanceBetween(leftOuter, leftInner);
     const rightEyeWidth = distanceBetween(rightInner, rightOuter);
@@ -1065,12 +1020,13 @@ function recordFrame(now) {
 
       if (landmarks) faceFrames++;
 
-      const leftOuter = getPoint(landmarks, 33);
-      const leftInner = getPoint(landmarks, 133);
-      const rightInner = getPoint(landmarks, 362);
-      const rightOuter = getPoint(landmarks, 263);
-      const leftIris = getPoint(landmarks, 468);
-      const rightIris = getPoint(landmarks, 473);
+      // MediaPipe indices are anatomical (subject perspective), not mirrored-preview positions.
+      const leftOuter = getPoint(landmarks, 263);
+      const leftInner = getPoint(landmarks, 362);
+      const rightInner = getPoint(landmarks, 133);
+      const rightOuter = getPoint(landmarks, 33);
+      const leftIris = getPoint(landmarks, 473);
+      const rightIris = getPoint(landmarks, 468);
 
       const bright = analyzeBrightPixels(landmarks);
       const lighting = measureFrameLighting();
@@ -2665,67 +2621,32 @@ async function finalizeAutomaticEyeCrops() {
   automaticEyeCropCount = validEntries.length;
   renderSimpleFinalResult(latestAnalysis);
 
-  if (validEntries.length < 3) {
-    renderAutomaticModelResults([], null,
-      currentLanguage === "ar"
-        ? "لم تتوفر لقطات كافية من الجلسة. يلزم التقاط 3 لقطات عينين صالحة على الأقل قبل عرض ملخص النموذج."
-        : "Not enough usable session frames. At least 3 valid eye-pair captures are required before showing a model summary.");
-    return;
-  }
+  // Static-image classifiers are not validated on webcam captures. Keep the
+  // live camera workflow measurement-only; never turn these crops into a label.
+  const panel = $("automatic-model-result");
+  if (!panel) return;
+  panel.replaceChildren();
 
-  // Analyze up to all 17 protocol-stage frames captured during this session.
-  // The protocol has 17 stages, so use every valid stage capture rather than sampling only five.
-  const maxFrames = 17;
-  const selectedEntries = validEntries.slice(0, maxFrames);
+  const heading = document.createElement("strong");
+  heading.className = "automatic-result-heading";
+  heading.textContent = currentLanguage === "ar"
+    ? "تحليل جلسة الكاميرا"
+    : "Camera-session analysis";
+  panel.appendChild(heading);
 
-  const frameResults = [];
-  let failure = "";
-  let nasnetUnavailable = false;
-  for (const entry of selectedEntries) {
-    try {
-      const pair = await Promise.all([
-        requestAutomaticModelPrediction(entry.blob, "binary"),
-        requestAutomaticModelPrediction(entry.blob, "five_class"),
-        requestMendeleyNasnetPrediction(entry.blob).catch(error => ({
-          unavailable: true,
-          error: error.message || String(error)
-        }))
-      ]);
-      if (pair[2].unavailable) nasnetUnavailable = true;
-      frameResults.push({
-        stageIndex: entry.stageIndex,
-        binary: pair[0],
-        five_class: pair[1],
-        nasnet: pair[2].unavailable ? null : pair[2]
-      });
-    } catch (error) {
-      failure = error.message || String(error);
-      break;
-    }
-  }
+  const summary = document.createElement("p");
+  summary.textContent = currentLanguage === "ar"
+    ? "تم تسجيل معالم الوجه والقزحيتين وقياسات جودة الإطارات. عدد قصاصات العينين الصالحة التي جُهزت محليًا: " + validEntries.length + " من 17 مرحلة."
+    : "Face and iris landmarks plus frame-quality measurements were recorded. Usable eye-region crops prepared locally: " + validEntries.length + " of 17 stages.";
+  panel.appendChild(summary);
 
-  if (!frameResults.length) {
-    latestModelPrediction = null;
-    renderAutomaticModelResults([], null, failure || (currentLanguage === "ar" ? "لم تكتمل معالجة لقطات الجلسة" : "Session frame processing did not complete"));
-    return;
-  }
-
-  const results = [
-    aggregateSessionPredictions(frameResults, "binary", validEntries.length),
-    aggregateSessionPredictions(frameResults, "five_class", validEntries.length)
-  ];
-  const nasnetResult = aggregateMendeleyNasnetOutputs(frameResults, validEntries.length);
-  if (nasnetResult) results.push(nasnetResult);
-  else if (nasnetUnavailable) results.push({ task: "nasnet_status", available: false });
-  latestModelPrediction = results[0];
-  renderAutomaticModelResults(results, null, failure);
-
-  const report = $("report-message");
-  if (report && samples.length) {
-    report.textContent = currentLanguage === "ar"
-      ? "اكتمل الاختبار. تم التقاط " + automaticEyeCropCount + " لقطة عينين، وتحليل " + frameResults.length + " لقطات موزعة من الجلسة الحالية تلقائيًا."
-      : "Test complete. " + automaticEyeCropCount + " eye-pair frames were captured; " + frameResults.length + " distributed frames from this session were analyzed automatically.";
-  }
+  const notice = document.createElement("p");
+  notice.className = "automatic-result-note";
+  notice.textContent = currentLanguage === "ar"
+    ? "لم يتم تشغيل مصنف الحَوَل على لقطات الكاميرا؛ لأن نماذج الصور الثابتة لم يتم التحقق منها على صور كاميرا الويب أو مقابل تقييم طبي مرجعي. لذلك لا يعرض StarbSense حكمًا بوجود الحَوَل أو عدمه."
+    : "The strabismus image classifiers were not run on webcam frames because the static-image models have not been validated on webcam captures or against clinical reference assessments. StarbSense therefore does not label a person as having or not having strabismus.";
+  panel.appendChild(notice);
+  panel.hidden = false;
 }
 
 Object.assign(translations, {
