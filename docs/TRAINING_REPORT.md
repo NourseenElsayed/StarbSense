@@ -15,6 +15,7 @@ Exploratory image-classification baselines only. The metrics below are recorded 
 - Fresh grouped split: 976 train / 244 validation / 305 held-out test.
 - Selected model: HOG features (grayscale 96×96) + RBF SVM, C=1.
 - Held-out test: accuracy 83.3%, balanced accuracy 83.2%, macro-F1 0.832.
+- Derived from the recorded confusion matrix: sensitivity (strabismus recall) 90.8%; specificity (strabismus-free recall) 75.7%. These are image-split metrics, not patient-level or clinical screening performance.
 - Confusion matrix (strabismus, strabismus-free): [[139,14],[37,115]].
 
 ## Interpretation and limitations
