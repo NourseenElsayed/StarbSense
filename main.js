@@ -2794,26 +2794,25 @@ async function finalizeAutomaticEyeCrops() {
 
 
 Object.assign(translations, {
-  "EARLY CHILDHOOD OBSERVATIONS": "ملاحظات الاكتشاف المبكر عند الأطفال",
-  "Parent / caregiver observations (optional)": "ملاحظات ولي الأمر / مقدم الرعاية (اختياري)",
-  "These questions help organize observations that may be important during a child's eye-care visit. They do not calculate a diagnosis or a probability.": "تساعد الأسئلة في تنظيم ملاحظات قد تكون مهمة أثناء زيارة مختص العيون. لا تحسب تشخيصًا أو احتمالًا للإصابة.",
+  "EARLY CHILDHOOD OBSERVATIONS": "ملاحظات متعلقة بصحة العين لدى الأطفال",
+  "Parent / caregiver observations (optional)": "ملاحظات ولي الأمر أو مقدم الرعاية (اختياري)",
+  "These questions help organize observations that may be important during a child's eye-care visit. They do not calculate a diagnosis or a probability.": "تساعد هذه الأسئلة على تنظيم ملاحظات قد تكون مفيدة عند زيارة مختص العيون. وهي لا تقدم تشخيصًا ولا تقدّر احتمال وجود حالة بالعين.",
   "Child's age range": "الفئة العمرية للطفل",
   "Select age range": "اختَر الفئة العمرية",
   "Under 3 months": "أقل من 3 أشهر",
-  "3–4 months": "من 3 إلى 4 أشهر",
+  "3–4 months": "3 أشهر",
   "4–12 months": "من 4 إلى 12 شهرًا",
   "1–3 years": "من سنة إلى 3 سنوات",
   "3–5 years": "من 3 إلى 5 سنوات",
   "6 years or older": "6 سنوات أو أكثر",
   "Has a parent or caregiver noticed any of these?": "هل لاحظ أحد الوالدين أو مقدم الرعاية أيًا مما يلي؟",
-  "One or both eyes sometimes appear to turn inward, outward, upward, or downward.": "تبدو إحدى العينين أو كلتاهما أحيانًا وكأنها تنحرف للداخل أو الخارج أو أعلى أو أسفل.",
+  "One or both eyes sometimes appear to turn inward, outward, upward, or downward.": "تبدو إحدى العينين أو كلتاهما أحيانًا منحرفة إلى الداخل أو الخارج أو أعلى أو أسفل.",
   "The child often tilts or turns their head, or closes one eye to look at something.": "يميل الطفل رأسه أو يديره كثيرًا، أو يغلق إحدى عينيه عند النظر إلى شيء.",
-  "The child does not seem to fix on or follow a face/object consistently.": "لا يبدو أن الطفل يثبت نظره على وجه أو شيء أو يتتبعه باستمرار.",
-  "A close family member had strabismus (eye misalignment) or amblyopia (lazy eye).": "أحد أفراد الأسرة المقربين لديه تاريخ من الحول أو كسل العين.",
+  "The child does not seem to fix on or follow a face/object consistently.": "لا يبدو أن الطفل يركز باستمرار على وجه أو شيء أو يتتبعه.",
+  "A close family member had strabismus (eye misalignment) or amblyopia (lazy eye).": "لدى أحد أفراد الأسرة المقربين تاريخ مرضي للحول أو كسل العين.",
   "Review observations": "مراجعة الملاحظات",
   "Experimental binocular response difference": "الاختلاف التجريبي في استجابة العينين",
   "Mean absolute difference in each eye's target-response displacement relative to center fixation. Normalized research units; no clinical cut-off is established.": "متوسط الفرق المطلق بين استجابة كل عين لحركة الهدف مقارنة بتثبيت المركز. وحدات بحثية نسبية، ولا توجد لها حدود طبية معتمدة.",
-  "This optional checklist stays in this browser session only. It is not sent to the API, included in CSV exports, or saved. A short StarbSense session cannot rule out intermittent eye misalignment.": "تظل هذه القائمة الاختيارية داخل جلسة المتصفح فقط؛ ولا تُرسل إلى الخادم أو تُضاف إلى ملفات CSV أو تُحفظ. لا تستطيع جلسة StarbSense القصيرة استبعاد الحول المتقطع."
 });
 Object.assign(translations, {
   "Eye-region frames automatically cropped during the test": "لقطات منطقة العينين التي تم قصّها تلقائيًا أثناء الاختبار",
