@@ -56,27 +56,40 @@ class ImageModelApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_live_camera_crop_skips_unvalidated_static_models(self):
-        with patch("server.load_image_models") as load_models:
-            response = self.client.post(
-                "/api/model-predict",
-                data={
-                    "task": "both",
-                    "image": (
-                        io.BytesIO(b"fake-webcam-crop"),
-                        "starbsense-session-eye-pair-both.jpg",
-                        "image/jpeg",
-                    ),
-                },
-                content_type="multipart/form-data",
-            )
+    def test_live_camera_crop_runs_both_experimental_models(self):
+        class FakeFiveClassSvm:
+            classes_ = np.array(["esotropia", "exotropia", "hypertropia", "hypotropia", "normal"])
+
+            def predict(self, _features):
+                return np.array(["exotropia"])
+
+            def decision_function(self, _features):
+                return np.array([0.1, 0.8, -0.1, -0.2, -0.3])
+
+        artifacts = {
+            "binary": {"model": FakeSvm()},
+            "five_class": {"model": FakeFiveClassSvm()},
+        }
+        with patch("server.load_image_models", return_value=artifacts):
+            with patch("server.extract_eye_pair_features", return_value=np.zeros((1, 4356))):
+                response = self.client.post(
+                    "/api/model-predict",
+                    data={
+                        "task": "both",
+                        "image": (
+                            io.BytesIO(b"fake-webcam-crop"),
+                            "starbsense-session-eye-pair-both.jpg",
+                            "image/jpeg",
+                        ),
+                    },
+                    content_type="multipart/form-data",
+                )
         self.assertEqual(response.status_code, 200)
-        load_models.assert_not_called()
         result = response.get_json()
-        self.assertTrue(result["predictions"]["binary"]["model_evaluation_skipped"])
-        self.assertTrue(result["predictions"]["five_class"]["model_evaluation_skipped"])
+        self.assertEqual(result["predictions"]["binary"]["predicted_label"], "strabismus")
+        self.assertEqual(result["predictions"]["five_class"]["predicted_label"], "exotropia")
         self.assertFalse(result["image_stored"])
-        self.assertIn("not been validated", result["predictions"]["binary"]["reason"])
+        self.assertIn("not a probability", result["predictions"]["binary"]["score_type"])
 
 
     def test_returns_model_label_and_signed_raw_decision_scores(self):
