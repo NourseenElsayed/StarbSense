@@ -5,6 +5,8 @@ import cvModule from "@techstark/opencv-js";
 import { startCameraQualityMonitor, inspectFaceGeometry } from "./quality-monitor.js";
 import { calculateFaceAxis, calculateRelativeIris } from "./eye-metrics.js";
 import { createSessionGuard, getSessionQualityIssue } from "./session-guard.js";
+import { assessPediatricObservations } from "./pediatric-screening.js";
+import { summarizeBinocularResponse } from "./eye-metrics.js";
 
 const $ = (id) => document.getElementById(id);
 const PAGE_IDS = ["test", "analysis", "assistant"];
@@ -133,6 +135,7 @@ function applyLanguage(language) {
   const assistantButton = $("assistant-form")?.querySelector('button[type="submit"]');
   if (assistantButton) assistantButton.textContent = currentLanguage === "ar" ? "اسأل مساعد StarbSense" : "Ask StarbSense Guide";
   updateCareGuidance();
+  renderPediatricObservationResult();
   if (latestCameraQuality) updateReadiness(latestCameraQuality);
 
   document.querySelectorAll("[aria-label]").forEach((element) => {
@@ -1544,6 +1547,45 @@ function appendAssistantMessage(message, kind = "assistant") {
   container.scrollTop = container.scrollHeight;
 }
 
+
+function renderPediatricObservationResult() {
+  const panel = $("pediatric-observation-result");
+  if (!panel || panel.dataset.reviewed !== "true") return;
+  const result = assessPediatricObservations({
+    ageBand: $("child-age-band")?.value || "unknown",
+    eyeTurn: Boolean($("caregiver-eye-turn")?.checked),
+    headTiltOrEyeClosure: Boolean($("caregiver-head-posture")?.checked),
+    poorTracking: Boolean($("caregiver-poor-tracking")?.checked),
+    familyHistory: Boolean($("caregiver-family-history")?.checked)
+  });
+  const ar = currentLanguage === "ar";
+  const messages = {
+    eye_turn_after_four_months: ar
+      ? "ملاحظة انحراف العين بعد عمر 4 أشهر تستحق فحصًا لدى طبيب عيون أطفال. الحول المتقطع قد لا يظهر أثناء جلسة قصيرة؛ لذلك لا تستخدمي نتيجة تبدو طبيعية لاستبعاده."
+      : "An observed eye turn after 4 months of age should be assessed by a pediatric eye-care professional. Intermittent misalignment may not appear during a short session, so a reassuring-looking StarbSense session cannot rule it out.",
+    observed_signs: ar
+      ? "الملاحظات المحددة تستحق مناقشتها مع طبيب عيون أطفال وترتيب فحص شامل. StarbSense لا ينفذ اختبار التغطية أو فحص انعكاس الضوء القرني، ولا يمكنه تأكيد الحول أو استبعاده."
+      : "The selected observations should be discussed with a pediatric eye-care professional and followed by a comprehensive eye assessment. StarbSense does not perform a cover test or corneal light-reflex examination and cannot confirm or rule out strabismus.",
+    tracking_under_three_months: ar
+      ? "تتطور مهارات تثبيت النظر والتتبع خلال الأشهر الأولى. اذكري ملاحظتك لطبيب الأطفال؛ وإذا استمر ضعف التتبع بعد عمر 3 أشهر فينبغي طلب تقييم للعين."
+      : "Fixation and following skills are still developing during the first months. Mention your observation to the child's clinician; if the child is not tracking well after 3 months, an eye assessment is recommended.",
+    family_history: ar
+      ? "التاريخ العائلي للحول أو كسل العين مهم ذكره في الزيارة الطبية. حافظوا على فحوصات العين الدورية المناسبة للعمر، واسألوا الطبيب إن كان يلزم تقييم أبكر."
+      : "A family history of strabismus or amblyopia is important to mention at the child's eye-care visit. Keep age-appropriate routine screening and ask the clinician whether earlier assessment is appropriate.",
+    no_observation: ar
+      ? "لم يتم تحديد ملاحظات في القائمة. هذا لا يعني أن العينين سليمتان ولا يستبعد الحول المتقطع؛ استمروا في فحوصات العين الدورية المناسبة للعمر."
+      : "No observations were selected. This does not mean the eyes are healthy and does not rule out intermittent strabismus; continue age-appropriate routine eye screening."
+  };
+  panel.textContent = messages[result.messageKey];
+  panel.hidden = false;
+}
+
+$("review-pediatric-observations")?.addEventListener("click", () => {
+  const panel = $("pediatric-observation-result");
+  if (panel) panel.dataset.reviewed = "true";
+  renderPediatricObservationResult();
+});
+
 function updateCareGuidance(level = "general") {
   const panel = $("care-guidance");
   if (!panel) return;
@@ -1803,6 +1845,7 @@ function analyzeSession() {
   const imageAnalysisFrames = samples.filter(
     (sample) => sample.image_analysis_status === "processed"
   ).length;
+  const binocularResponse = summarizeBinocularResponse(samples, sequence);
 
   return {
     total,
@@ -1814,7 +1857,8 @@ function analyzeSession() {
     leftBrightSamples,
     rightBrightSamples,
     imageAnalysisFrames,
-    taskStats
+    taskStats,
+    binocularResponse
   };
 }
 
@@ -1885,6 +1929,12 @@ function renderDashboard() {
     `${stats.rightIrisSamples} / ${stats.total}`;
   $("analytics-iris-valid").textContent =
     `${stats.validIrisSamples} / ${stats.total}`;
+  const binocularMetric = $("analytics-binocular-difference");
+  if (binocularMetric) {
+    binocularMetric.textContent = stats.binocularResponse
+      ? `H ${stats.binocularResponse.meanHorizontalDifference.toFixed(3)} · V ${stats.binocularResponse.meanVerticalDifference.toFixed(3)}`
+      : "—";
+  }
 
   const tasksWithFrames = stats.taskStats.filter(
     (task) => task.total > 0
@@ -1920,7 +1970,8 @@ function renderDashboard() {
         `Bright-pixel candidates: left ${stats.leftBrightSamples}, right ${stats.rightBrightSamples}. ` +
         `OpenCV image analysis processed ${stats.imageAnalysisFrames} frames. ` +
         `${tasksWithFrames} of ${sequence.length} tasks had recorded frames. ` +
-        "Session statistics summarize the recorded camera data and task coverage."
+        (stats.binocularResponse ? `Experimental binocular response difference (normalized units): horizontal ${stats.binocularResponse.meanHorizontalDifference.toFixed(3)}, vertical ${stats.binocularResponse.meanVerticalDifference.toFixed(3)}. ` : "") +
+        "Session statistics summarize the recorded camera data and task coverage. The binocular comparison is exploratory and has no clinical cut-off."
     : t("No frames were recorded. Start a session and try again.");
 
   if (irisChart) {
@@ -2762,6 +2813,28 @@ async function finalizeAutomaticEyeCrops() {
   panel.hidden = false;
 }
 
+
+Object.assign(translations, {
+  "EARLY CHILDHOOD OBSERVATIONS": "ملاحظات الاكتشاف المبكر عند الأطفال",
+  "Parent / caregiver observations (optional)": "ملاحظات ولي الأمر / مقدم الرعاية (اختياري)",
+  "These questions help organize observations that may be important during a child's eye-care visit. They do not calculate a diagnosis or a probability.": "تساعد الأسئلة في تنظيم ملاحظات قد تكون مهمة أثناء زيارة مختص العيون. لا تحسب تشخيصًا أو احتمالًا للإصابة.",
+  "Child's age range": "الفئة العمرية للطفل",
+  "Under 3 months": "أقل من 3 أشهر",
+  "3–4 months": "من 3 إلى 4 أشهر",
+  "4–12 months": "من 4 إلى 12 شهرًا",
+  "1–3 years": "من سنة إلى 3 سنوات",
+  "3–5 years": "من 3 إلى 5 سنوات",
+  "6 years or older": "6 سنوات أو أكثر",
+  "Has a parent or caregiver noticed any of these?": "هل لاحظ أحد الوالدين أو مقدم الرعاية أيًا مما يلي؟",
+  "One or both eyes sometimes appear to turn inward, outward, upward, or downward.": "تبدو إحدى العينين أو كلتاهما أحيانًا وكأنها تنحرف للداخل أو الخارج أو أعلى أو أسفل.",
+  "The child often tilts or turns their head, or closes one eye to look at something.": "يميل الطفل رأسه أو يديره كثيرًا، أو يغلق إحدى عينيه عند النظر إلى شيء.",
+  "The child does not seem to fix on or follow a face/object consistently.": "لا يبدو أن الطفل يثبت نظره على وجه أو شيء أو يتتبعه باستمرار.",
+  "A close family member had strabismus (eye misalignment) or amblyopia (lazy eye).": "أحد أفراد الأسرة المقربين لديه تاريخ من الحول أو كسل العين.",
+  "Review observations": "مراجعة الملاحظات",
+  "Experimental binocular response difference": "الاختلاف التجريبي في استجابة العينين",
+  "Mean absolute difference in each eye's target-response displacement relative to center fixation. Normalized research units; no clinical cut-off is established.": "متوسط الفرق المطلق بين استجابة كل عين لحركة الهدف مقارنة بتثبيت المركز. وحدات بحثية نسبية، ولا توجد لها حدود طبية معتمدة.",
+  "This optional checklist stays in this browser session only. It is not sent to the API, included in CSV exports, or saved. A short StarbSense session cannot rule out intermittent eye misalignment.": "تظل هذه القائمة الاختيارية داخل جلسة المتصفح فقط؛ ولا تُرسل إلى الخادم أو تُضاف إلى ملفات CSV أو تُحفظ. لا تستطيع جلسة StarbSense القصيرة استبعاد الحول المتقطع."
+});
 Object.assign(translations, {
   "Eye-region frames automatically cropped during the test": "لقطات منطقة العينين التي تم قصّها تلقائيًا أثناء الاختبار",
   "Selected eye-pair crops are sent to the StarbSense API for experimental inference and are not stored by the prediction endpoint.": "تُرسل قصاصات مختارة لمنطقة العينين إلى واجهة StarbSense لتحليل تجريبي، ولا تحفظها نقطة التحليل."
