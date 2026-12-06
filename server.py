@@ -183,6 +183,28 @@ def predict_eye_pair_image():
     if not image_bytes:
         return jsonify({"error": "The selected image is empty."}), 400
 
+    # The HOG-SVM baselines were evaluated on static, pre-cropped dataset images.
+    # Their transfer to automatically cropped webcam frames has not been validated.
+    # Never present these unvalidated live-camera predictions as a person's result.
+    if image_file.filename.startswith("starbsense-session-eye-pair-"):
+        return jsonify({
+            "task": task,
+            "predicted_label": "inconclusive",
+            "decision_scores": {},
+            "score_type": "not calculated",
+            "model_input": "automatic webcam eye-pair crop",
+            "model_evaluation_skipped": True,
+            "reason": (
+                "Live-camera inference is paused because the static-image models "
+                "have not been validated on webcam crops or against clinical reference labels."
+            ),
+            "image_stored": False,
+            "interpretation": (
+                "No conclusion about eye alignment can be drawn from this frame. "
+                "This research prototype cannot diagnose or rule out strabismus."
+            )
+        })
+
     try:
         models = load_image_models()
         features = extract_eye_pair_features(image_bytes)
