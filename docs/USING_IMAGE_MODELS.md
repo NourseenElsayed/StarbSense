@@ -13,7 +13,7 @@ python tools/install_trained_models.py "$env:USERPROFILE\Downloads\starbsense_tr
 
 3. Start the backend in one PowerShell window: `python server.py`.
 4. Start the frontend in a second window: `npm install` then `npm run dev`.
-5. Open the Vite address shown in the terminal, allow camera access, and complete the guided session. StarbSense automatically crops eye-pair images from the live camera at protocol stages. Live-camera classification is currently paused: the static-image HOG-SVM baselines have not been validated on webcam crops against clinical reference labels. The live session still records experimental MediaPipe tracking measurements. The separate image-upload experiment remains available for research exploration only; its output is a dataset label, not a person's diagnosis or a validated screening result.
+5. Open the Vite address shown in the terminal, allow camera access, and complete the guided session. StarbSense automatically crops eye-pair images at protocol stages and sends each usable crop to /api/model-predict with task=both. The API runs the binary and five-class HOG-SVM baselines on each crop and the browser summarizes per-frame labels by majority vote. These are experimental model outputs only: the models were trained on static images, have not been validated on webcam crops against clinical reference labels, and cannot diagnose or rule out strabismus. The separate image-upload experiment also remains research-only.
 
 ## Image requirements
 
@@ -26,4 +26,4 @@ python tools/install_trained_models.py "$env:USERPROFILE\Downloads\starbsense_tr
 
 ## Important boundary
 
-The image classifiers were trained as exploratory baselines on external static-image datasets, then are applied experimentally to cropped eye-pair images from a live session. This camera-to-dataset domain transfer has not been validated. The result is not a clinical test and cannot diagnose or exclude strabismus or determine whether someone needs medical care.
+The image classifiers are exploratory baselines trained on external static-image datasets. They are now run on cropped eye-pair images from a live session and their labels are aggregated across frames. This camera-to-dataset domain transfer has not been validated against clinical reference labels. The displayed vote is a model output, not a clinical test; it cannot diagnose or exclude strabismus or determine whether someone needs medical care. SVM decision scores are not probabilities or confidence values.
