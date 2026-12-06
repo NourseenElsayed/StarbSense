@@ -170,7 +170,7 @@ def main():
     joblib.dump({
         "model": candidate,
         "feature": "OpenCV HOG, grayscale 96x96",
-        "labels": ["strabismus", "strabismus_free"],
+        "labels": ["strabismus_free", "strabismus"],
         "input": "one pre-cropped eye-pair image",
         "limitations": "Research candidate only; not pediatric-validated, not clinically validated, and not for webcam inference.",
     }, args.model_output)
