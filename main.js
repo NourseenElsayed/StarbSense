@@ -2518,23 +2518,36 @@ function aggregateMendeleyNasnetOutputs(frameResults, capturedFrameCount) {
 }
 
 function aggregateSessionPredictions(frameResults, task, capturedFrameCount) {
-  const predictions = frameResults.map(frame => frame[task])
-    .filter(result => result && typeof result.predicted_label === "string");
+  const taskResults = frameResults.map(frame => frame[task]).filter(Boolean);
+  const skipped = taskResults.find(result => result.model_evaluation_skipped);
+  if (skipped) {
+    return {
+      task,
+      predicted_label: "inconclusive",
+      vote_counts: {},
+      evaluated_frames: 0,
+      captured_frames: capturedFrameCount,
+      model_evaluation_skipped: true,
+      reason: skipped.reason || ""
+    };
+  }
+
+  const predictions = taskResults
+    .filter(result => typeof result.predicted_label === "string");
   const voteCounts = {};
   for (const result of predictions) {
     voteCounts[result.predicted_label] = (voteCounts[result.predicted_label] || 0) + 1;
   }
   const ranked = Object.entries(voteCounts).sort((a, b) => b[1] - a[1]);
   const hasMajority = ranked.length > 0 && (ranked.length === 1 || ranked[0][1] > ranked[1][1]);
-  const skipped = predictions.find(result => result.model_evaluation_skipped);
   return {
     task,
     predicted_label: hasMajority ? ranked[0][0] : "inconclusive",
     vote_counts: voteCounts,
     evaluated_frames: predictions.length,
     captured_frames: capturedFrameCount,
-    model_evaluation_skipped: Boolean(skipped),
-    reason: skipped?.reason || ""
+    model_evaluation_skipped: false,
+    reason: ""
   };
 }
 
