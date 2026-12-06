@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "test:python": "python -m unittest discover -s tests -v",
     "audit:data": "python tools/dataset_tools.py audit",
-    "split:data": "python tools/dataset_tools.py split --seed 42"
+    "split:data": "python tools/dataset_tools.py split --seed 42",
+    "test:js": "node --test tests/*.test.js",
+    "test": "npm run test:js && npm run test:python"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.22",
