@@ -121,8 +121,14 @@ def load_image_models():
         artifact = joblib.load(MODEL_DIR / filename)
         if not isinstance(artifact, dict) or "model" not in artifact:
             raise ValueError(f"Invalid model artifact: {filename}")
-        if list(map(str, artifact.get("labels", []))) != MODEL_LABELS[task]:
-            raise ValueError(f"Unexpected class labels in {filename}")
+        expected_labels = MODEL_LABELS[task]
+        artifact_labels = list(map(str, artifact.get("labels", [])))
+        model_labels = list(map(str, getattr(artifact["model"], "classes_", [])))
+        if artifact_labels != expected_labels or model_labels != expected_labels:
+            raise ValueError(
+                f"Class-label contract mismatch in {filename}: "
+                f"artifact={artifact_labels}, estimator={model_labels}, expected={expected_labels}"
+            )
         loaded[task] = artifact
     _IMAGE_MODELS_CACHE = loaded
     return loaded
@@ -178,6 +184,30 @@ def predict_eye_pair_image():
     task = request.form.get("task", "binary")
     if task != "both" and task not in MODEL_FILES:
         return jsonify({"error": "Choose a supported research model."}), 400
+
+    # The current training datasets contain static eye-pair images only. They do not
+    # represent webcam crops captured during StarbSense's 17-position protocol.
+    # Never apply these static-image classifiers to live session crops until a
+    # separately labeled and independently evaluated webcam dataset is available.
+    if image_file.filename.startswith("starbsense-session-eye-pair-"):
+        reason = (
+            "Live webcam inference is disabled: the available classifiers were trained "
+            "on static image datasets and have not been validated on StarbSense webcam "
+            "crops or against clinical reference assessments."
+        )
+        skipped = {
+            model_task: {
+                "task": model_task,
+                "model_evaluation_skipped": True,
+                "reason": reason,
+            }
+            for model_task in (list(MODEL_FILES) if task == "both" else [task])
+        }
+        response = {"task": task, "image_stored": False, "predictions": skipped}
+        if task != "both":
+            response.update(skipped[task])
+            response.pop("predictions", None)
+        return jsonify(response)
 
     image_bytes = image_file.read()
     if not image_bytes:
