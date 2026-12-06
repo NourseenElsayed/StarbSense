@@ -3,10 +3,9 @@ import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import Chart from "chart.js/auto";
 import cvModule from "@techstark/opencv-js";
 import { startCameraQualityMonitor, inspectFaceGeometry } from "./quality-monitor.js";
-import { calculateFaceAxis, calculateRelativeIris } from "./eye-metrics.js";
+import { calculateFaceAxis, calculateRelativeIris, summarizeBinocularResponse } from "./eye-metrics.js";
 import { createSessionGuard, getSessionQualityIssue } from "./session-guard.js";
 import { assessPediatricObservations } from "./pediatric-screening.js";
-import { summarizeBinocularResponse } from "./eye-metrics.js";
 
 const $ = (id) => document.getElementById(id);
 const PAGE_IDS = ["test", "analysis", "assistant"];
