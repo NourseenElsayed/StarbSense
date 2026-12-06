@@ -2442,12 +2442,15 @@ function aggregateSessionPredictions(frameResults, task, capturedFrameCount) {
   }
   const ranked = Object.entries(voteCounts).sort((a, b) => b[1] - a[1]);
   const hasMajority = ranked.length > 0 && (ranked.length === 1 || ranked[0][1] > ranked[1][1]);
+  const skipped = predictions.find(result => result.model_evaluation_skipped);
   return {
     task,
     predicted_label: hasMajority ? ranked[0][0] : "inconclusive",
     vote_counts: voteCounts,
     evaluated_frames: predictions.length,
-    captured_frames: capturedFrameCount
+    captured_frames: capturedFrameCount,
+    model_evaluation_skipped: Boolean(skipped),
+    reason: skipped?.reason || ""
   };
 }
 
@@ -2468,6 +2471,15 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
     ? "تم حساب النتيجة من لقطات العينين التي التُقطت تلقائيًا أثناء جلسة الكاميرا الحالية."
     : "Results were calculated from eye-pair frames automatically captured during this live camera session.";
   panel.appendChild(intro);
+
+  if (results.some(result => result.model_evaluation_skipped)) {
+    const validationNote = document.createElement("p");
+    validationNote.className = "automatic-result-note";
+    validationNote.textContent = currentLanguage === "ar"
+      ? "تم إيقاف تصنيف لقطات الكاميرا تلقائيًا: النماذج الحالية مدرّبة على صور ثابتة، ولم يتم التحقق من أدائها على قصاصات كاميرا الويب أو مقارنتها بتقييم سريري. لذلك لن نعرض تخمينًا قد يكون مضللًا."
+      : "Automatic webcam classification is paused. The current models were trained on static images and have not been validated on webcam crops against clinical reference labels, so the app will not show a potentially misleading guess.";
+    panel.appendChild(validationNote);
+  }
 
   if (errorMessage) {
     const error = document.createElement("p");
