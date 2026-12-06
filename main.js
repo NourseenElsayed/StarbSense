@@ -2813,7 +2813,6 @@ Object.assign(translations, {
   "Review observations": "مراجعة الملاحظات",
   "Experimental binocular response difference": "الاختلاف التجريبي في استجابة العينين",
   "Mean absolute difference in each eye's target-response displacement relative to center fixation. Normalized research units; no clinical cut-off is established.": "متوسط الفرق المطلق بين استجابة كل عين لحركة الهدف مقارنة بتثبيت المركز. وحدات بحثية نسبية، ولا توجد لها حدود طبية معتمدة.",
-  "This optional checklist stays in this browser session only. It is not sent to the API, included in CSV exports, or saved. A short StarbSense session cannot rule out intermittent eye misalignment.": "تظل هذه القائمة الاختيارية داخل جلسة المتصفح فقط؛ ولا تُرسل إلى الخادم أو تُضاف إلى ملفات CSV أو تُحفظ. لا تستطيع جلسة StarbSense القصيرة استبعاد الحول المتقطع."
 });
 Object.assign(translations, {
   "Eye-region frames automatically cropped during the test": "لقطات منطقة العينين التي تم قصّها تلقائيًا أثناء الاختبار",
