@@ -56,15 +56,29 @@ class ImageModelApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_live_camera_crops_are_inconclusive_without_running_static_image_models(self):
-        with patch("server.load_image_models") as load_models:
+    def test_live_camera_crop_runs_both_experimental_models(self):
+        class FakeFiveClassSvm:
+            classes_ = np.array(["esotropia", "exotropia", "hypertropia", "hypotropia", "normal"])
+
+            def predict(self, _features):
+                return np.array(["exotropia"])
+
+            def decision_function(self, _features):
+                return np.array([0.1, 0.8, -0.1, -0.2, -0.3])
+
+        artifacts = {
+            "binary": {"model": FakeSvm()},
+            "five_class": {"model": FakeFiveClassSvm()},
+        }
+        with patch("server.load_image_models", return_value=artifacts), \\
+             patch("server.extract_eye_pair_features", return_value=np.zeros((1, 4356))):
             response = self.client.post(
                 "/api/model-predict",
                 data={
-                    "task": "binary",
+                    "task": "both",
                     "image": (
                         io.BytesIO(b"fake-webcam-crop"),
-                        "starbsense-session-eye-pair-binary.jpg",
+                        "starbsense-session-eye-pair-both.jpg",
                         "image/jpeg",
                     ),
                 },
@@ -72,10 +86,10 @@ class ImageModelApiTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
         result = response.get_json()
-        self.assertEqual(result["predicted_label"], "inconclusive")
-        self.assertTrue(result["model_evaluation_skipped"])
+        self.assertEqual(result["predictions"]["binary"]["predicted_label"], "strabismus")
+        self.assertEqual(result["predictions"]["five_class"]["predicted_label"], "exotropia")
         self.assertFalse(result["image_stored"])
-        load_models.assert_not_called()
+        self.assertIn("not a probability", result["predictions"]["binary"]["score_type"])
 
     def test_returns_model_label_and_signed_raw_decision_scores(self):
         artifact = {"model": FakeSvm()}
