@@ -62,10 +62,6 @@
             <label><input id="caregiver-family-history" type="checkbox"> A close family member had strabismus (eye misalignment) or amblyopia (lazy eye).</label>
           </fieldset>
         </div>
-        <div class="pediatric-observation-actions">
-          <button id="review-pediatric-observations" class="button button-secondary" type="button">Review observations</button>
-          <p id="pediatric-observation-result" class="pediatric-observation-result" hidden role="status" aria-live="polite"></p>
-        </div>
         <small class="pediatric-privacy-note">Please complete this section with a parent or guardian. Do not enter names or identifying details. This optional checklist stays in this browser session only. It is not sent to the API, included in CSV exports, or saved. A short StarbSense session cannot rule out intermittent eye misalignment.</small>
       </section>
 
@@ -227,8 +223,18 @@
           <p class="section-description">Explore the recorded measurements, with a short explanation under every chart.</p>
         </div>
         <article id="automatic-model-result" class="model-prediction-result automatic-model-result" hidden aria-live="polite">
-          <strong>Camera-session measurements</strong>
-          <p>After the test, StarbSense summarizes experimental face and iris tracking measurements. It does not classify the person or diagnose strabismus.</p>
+          <strong class="automatic-result-heading">Camera-session analysis</strong>
+          <section class="automatic-diagnosis-card is-inconclusive">
+            <span class="automatic-diagnosis-kicker">Experimental strabismus indicator</span>
+            <strong class="automatic-diagnosis-value">Inconclusive — webcam classification is not validated</strong>
+            <small>StarbSense cannot currently determine whether strabismus is present or absent from this camera session.</small>
+          </section>
+          <section class="automatic-type-card">
+            <strong>Experimental classification</strong>
+            <p class="automatic-type-value">Not available for live-camera sessions</p>
+            <small>Subtype labels and model confidence are shown only when a validated inference is available.</small>
+          </section>
+          <p class="automatic-result-note">These results are research measurements, not a medical diagnosis. A reassuring or inconclusive result does not rule out strabismus.</p>
         </article>
       
 <div id="python-charts" class="python-charts"></div>
