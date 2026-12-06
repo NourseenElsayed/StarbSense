@@ -70,7 +70,7 @@ class ImageModelApiTests(unittest.TestCase):
             "binary": {"model": FakeSvm()},
             "five_class": {"model": FakeFiveClassSvm()},
         }
-        with patch("server.load_image_models", return_value=artifacts), \\
+        with patch("server.load_image_models", return_value=artifacts), \
              patch("server.extract_eye_pair_features", return_value=np.zeros((1, 4356))):
             response = self.client.post(
                 "/api/model-predict",
