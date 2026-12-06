@@ -68,6 +68,8 @@ Python summary fields include frame counts, face-detection rate, separate left/r
 
 The Python analysis sorts valid rows by elapsed time for plots but calculates timestamp-order errors from the original row order. Missing data remain missing (NaN) in statistical calculations.
 
-| `binocular_response_difference_horizontal` / `binocular_response_difference_vertical` | Experimental per-task difference between each eye's target-response displacement relative to center fixation. Normalized research units only; no clinical cut-off is established. |
 
-Caregiver observation answers are held only in the current browser session. They are not included in session CSV exports or sent to the API.
+## Additional derived metric
+
+- `binocular_response_difference_horizontal` / `binocular_response_difference_vertical`: experimental per-task difference between the two eyes' target-response displacement relative to center fixation. These are normalized research units only; no clinical cut-off is established.
+- Caregiver observation answers are held only in the current browser session. They are not included in session CSV exports or sent to the API.
