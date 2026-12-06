@@ -1,0 +1,134 @@
+{
+  "status": "research_only_nested_cross_validation",
+  "dataset": {
+    "archive": "archive.zip",
+    "images": 509,
+    "class_counts": {
+      "esotropia": 100,
+      "exotropia": 104,
+      "hypertropia": 102,
+      "hypotropia": 93,
+      "normal": 110
+    },
+    "exact_duplicate_files": 0,
+    "participant_or_source_ids_available": false,
+    "independent_test_split_available": false
+  },
+  "model": {
+    "features": "OpenCV HOG, grayscale 96x96, stretch resize",
+    "classifier": "RBF SVC",
+    "class_weight": "balanced",
+    "inner_search": {
+      "metric": "macro F1",
+      "C": [
+        0.1,
+        1,
+        10,
+        100
+      ]
+    },
+    "class_order": [
+      "esotropia",
+      "exotropia",
+      "hypertropia",
+      "hypotropia",
+      "normal"
+    ]
+  },
+  "nested_stratified_cross_validation": {
+    "outer_folds": 5,
+    "inner_folds": 3,
+    "fold_best_C": [
+      10,
+      10,
+      1,
+      10,
+      10
+    ],
+    "accuracy": 0.5658153242,
+    "balanced_accuracy": 0.5626877209,
+    "macro_f1": 0.5596877494,
+    "confusion_matrix_order": [
+      "esotropia",
+      "exotropia",
+      "hypertropia",
+      "hypotropia",
+      "normal"
+    ],
+    "confusion_matrix": [
+      [
+        58,
+        14,
+        10,
+        9,
+        9
+      ],
+      [
+        13,
+        44,
+        17,
+        16,
+        14
+      ],
+      [
+        14,
+        17,
+        51,
+        13,
+        7
+      ],
+      [
+        9,
+        11,
+        13,
+        50,
+        10
+      ],
+      [
+        3,
+        6,
+        10,
+        6,
+        85
+      ]
+    ],
+    "per_class": {
+      "esotropia": {
+        "precision": 0.5979,
+        "recall": 0.58,
+        "f1": 0.5888,
+        "support": 100
+      },
+      "exotropia": {
+        "precision": 0.4783,
+        "recall": 0.4231,
+        "f1": 0.449,
+        "support": 104
+      },
+      "hypertropia": {
+        "precision": 0.505,
+        "recall": 0.5,
+        "f1": 0.5025,
+        "support": 102
+      },
+      "hypotropia": {
+        "precision": 0.5319,
+        "recall": 0.5376,
+        "f1": 0.5348,
+        "support": 93
+      },
+      "normal": {
+        "precision": 0.68,
+        "recall": 0.7727,
+        "f1": 0.7234,
+        "support": 110
+      }
+    }
+  },
+  "limitations": [
+    "Image-level cross-validation only; participant-level leakage cannot be assessed because IDs are absent.",
+    "Dataset label provenance and ophthalmologist adjudication were not available in the archive.",
+    "Not validated on pediatric participants, webcam crops, the 17-position protocol, or clinical reference examinations.",
+    "The result does not support diagnosis or exclusion of any eye condition."
+  ]
+}

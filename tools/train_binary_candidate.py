@@ -31,6 +31,7 @@ from sklearn.svm import SVC
 
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 LABELS = ("strabismus_free", "strabismus")
+MODEL_LABELS = ("strabismus", "strabismus_free")
 HOG = cv2.HOGDescriptor((96, 96), (16, 16), (8, 8), (8, 8), 9)
 
 
@@ -64,17 +65,17 @@ def wilson_interval(successes: int, total: int, z: float = 1.96) -> list[float]:
 
 
 def metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
-    matrix = confusion_matrix(y_true, y_pred, labels=[0, 1])
+    matrix = confusion_matrix(y_true, y_pred, labels=list(LABELS))
     tn, fp, fn, tp = (int(value) for value in matrix.ravel())
     return {
         "confusion_matrix_order": ["strabismus_free", "strabismus"],
         "confusion_matrix": matrix.tolist(),
         "accuracy": float(accuracy_score(y_true, y_pred)),
         "balanced_accuracy": float(balanced_accuracy_score(y_true, y_pred)),
-        "sensitivity_strabismus": float(recall_score(y_true, y_pred, pos_label=1)),
-        "specificity_strabismus_free": float(recall_score(y_true, y_pred, pos_label=0)),
-        "precision_strabismus": float(precision_score(y_true, y_pred, pos_label=1, zero_division=0)),
-        "f1_strabismus": float(f1_score(y_true, y_pred, pos_label=1, zero_division=0)),
+        "sensitivity_strabismus": float(recall_score(y_true, y_pred, pos_label="strabismus")),
+        "specificity_strabismus_free": float(recall_score(y_true, y_pred, pos_label="strabismus_free")),
+        "precision_strabismus": float(precision_score(y_true, y_pred, pos_label="strabismus", zero_division=0)),
+        "f1_strabismus": float(f1_score(y_true, y_pred, pos_label="strabismus", zero_division=0)),
         "wilson_95_ci": {
             "sensitivity": wilson_interval(tp, tp + fn),
             "specificity": wilson_interval(tn, tn + fp),
@@ -97,7 +98,7 @@ def load_dataset(archive: Path):
             if label not in LABELS:
                 continue
             features.append(extract_feature(zf.read(name)))
-            labels.append(1 if label == "strabismus" else 0)
+            labels.append(label)
             splits.append(split)
             groups.append(source_group(name, label))
     if not features:
@@ -147,7 +148,7 @@ def main():
             "url": "https://universe.roboflow.com/first-training-asi3d/strabismus-eye-classification-rulhf",
             "license": "CC BY 4.0 (as stated in the supplied dataset README)",
             "images": int(len(y)),
-            "class_counts": {"strabismus": int((y == 1).sum()), "strabismus_free": int((y == 0).sum())},
+            "class_counts": {"strabismus": int((y == "strabismus").sum()), "strabismus_free": int((y == "strabismus_free").sum())},
             "split_counts": {name: int((splits == name).sum()) for name in ("train", "valid", "test")},
             "source_groups": int(len(set(groups))),
             "source_group_counts": {name: int(len(values)) for name, values in split_groups.items()},
@@ -185,7 +186,7 @@ def main():
     joblib.dump({
         "model": candidate,
         "feature": "OpenCV HOG, grayscale 96x96",
-        "labels": ["strabismus_free", "strabismus"],
+        "labels": list(MODEL_LABELS),
         "input": "one pre-cropped eye-pair image",
         "limitations": "Research candidate only; not pediatric-validated, not clinically validated, and not for webcam inference.",
     }, args.model_output)
