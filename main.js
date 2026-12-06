@@ -2818,6 +2818,7 @@ Object.assign(translations, {
   "Parent / caregiver observations (optional)": "ملاحظات ولي الأمر / مقدم الرعاية (اختياري)",
   "These questions help organize observations that may be important during a child's eye-care visit. They do not calculate a diagnosis or a probability.": "تساعد الأسئلة في تنظيم ملاحظات قد تكون مهمة أثناء زيارة مختص العيون. لا تحسب تشخيصًا أو احتمالًا للإصابة.",
   "Child's age range": "الفئة العمرية للطفل",
+  "Select age range": "اختَر الفئة العمرية",
   "Under 3 months": "أقل من 3 أشهر",
   "3–4 months": "من 3 إلى 4 أشهر",
   "4–12 months": "من 4 إلى 12 شهرًا",
