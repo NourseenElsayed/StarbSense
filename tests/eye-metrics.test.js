@@ -57,7 +57,7 @@ test("shared face axis compensates for head roll", () => {
   const axis = { x: Math.cos(angle), y: Math.sin(angle) };
   const halfEye = 0.04;
   const rightCenter = { x: 0.38, y: 0.44 };
-  const leftCenter = { x: 0.62, y: 0.56 };
+  const leftCenter = { x: rightCenter.x + 0.24 * axis.x, y: rightCenter.y + 0.24 * axis.y };
 
   // Build each eye along the same rolled facial horizontal axis.
   points[33] = { x: rightCenter.x - halfEye * axis.x, y: rightCenter.y - halfEye * axis.y };
