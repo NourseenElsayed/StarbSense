@@ -3,7 +3,7 @@ import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import Chart from "chart.js/auto";
 import cvModule from "@techstark/opencv-js";
 import { startCameraQualityMonitor, inspectFaceGeometry } from "./quality-monitor.js";
-import { calculateRelativeIris } from "./eye-metrics.js";
+import { calculateFaceAxis, calculateRelativeIris } from "./eye-metrics.js";
 
 const $ = (id) => document.getElementById(id);
 const PAGE_IDS = ["test", "analysis", "assistant"];
@@ -754,8 +754,11 @@ function calculateHeadRotationProxies(matrixData) {
 
 function calculateAdvancedMetrics(landmarks, matrixData) {
   // MediaPipe Face Mesh: subject-left = 263/362/473; subject-right = 33/133/468.
-  const left = calculateRelativeIris(landmarks, 263, 362, 473);
-  const right = calculateRelativeIris(landmarks, 33, 133, 468);
+  // Both eyes are projected onto one shared face axis to avoid opposite signs
+  // and reduce errors caused by head roll.
+  const faceAxis = calculateFaceAxis(landmarks);
+  const left = calculateRelativeIris(landmarks, 263, 362, 473, faceAxis);
+  const right = calculateRelativeIris(landmarks, 33, 133, 468, faceAxis);
 
   return {
     left_iris_horizontal_relative: left.horizontal,
@@ -768,6 +771,13 @@ function calculateAdvancedMetrics(landmarks, matrixData) {
 
     left_eye_axis_angle_deg: left.axisAngleDeg,
     right_eye_axis_angle_deg: right.axisAngleDeg,
+    face_axis_angle_deg: faceAxis?.angleDeg ?? null,
+
+    // Descriptive inter-eye difference only; not a diagnostic threshold.
+    binocular_horizontal_difference: left.horizontal !== null && right.horizontal !== null
+      ? Math.abs(left.horizontal - right.horizontal) : null,
+    binocular_vertical_difference: left.vertical !== null && right.vertical !== null
+      ? Math.abs(left.vertical - right.vertical) : null,
 
     ...calculateHeadRotationProxies(matrixData),
   };
