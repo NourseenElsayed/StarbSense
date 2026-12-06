@@ -6,6 +6,7 @@ import { startCameraQualityMonitor, inspectFaceGeometry } from "./quality-monito
 import { calculateFaceAxis, calculateRelativeIris, summarizeBinocularResponse } from "./eye-metrics.js";
 import { createSessionGuard, getSessionQualityIssue } from "./session-guard.js";
 import { getSquareEyeCropRect } from "./eye-crop.js";
+import { aggregateSessionPredictions } from "./session-predictions.js";
 
 const $ = (id) => document.getElementById(id);
 const PAGE_IDS = ["test", "analysis", "assistant"];
@@ -2521,40 +2522,6 @@ function aggregateMendeleyNasnetOutputs(frameResults, capturedFrameCount) {
   };
 }
 
-function aggregateSessionPredictions(frameResults, task, capturedFrameCount) {
-  const taskResults = frameResults.map(frame => frame[task]).filter(Boolean);
-  const skipped = taskResults.find(result => result.model_evaluation_skipped);
-  if (skipped) {
-    return {
-      task,
-      predicted_label: "inconclusive",
-      vote_counts: {},
-      evaluated_frames: 0,
-      captured_frames: capturedFrameCount,
-      model_evaluation_skipped: true,
-      reason: skipped.reason || ""
-    };
-  }
-
-  const predictions = taskResults
-    .filter(result => typeof result.predicted_label === "string");
-  const voteCounts = {};
-  for (const result of predictions) {
-    voteCounts[result.predicted_label] = (voteCounts[result.predicted_label] || 0) + 1;
-  }
-  const ranked = Object.entries(voteCounts).sort((a, b) => b[1] - a[1]);
-  const hasMajority = ranked.length > 0 && (ranked.length === 1 || ranked[0][1] > ranked[1][1]);
-  return {
-    task,
-    predicted_label: hasMajority ? ranked[0][0] : "inconclusive",
-    vote_counts: voteCounts,
-    evaluated_frames: predictions.length,
-    captured_frames: capturedFrameCount,
-    model_evaluation_skipped: false,
-    reason: ""
-  };
-}
-
 function renderAutomaticModelResults(results = [], stageIndex = null, errorMessage = "") {
   const panel = $("automatic-model-result");
   if (!panel) return;
@@ -2608,8 +2575,8 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
     const resultValue = document.createElement("strong");
     resultValue.className = "automatic-diagnosis-value";
     resultValue.textContent = currentLanguage === "ar"
-      ? (!hasBinaryVote ? "مخرجات النموذج غير حاسمة؛ لا توجد فئة ذات أغلبية" : "الفئة الأكثر تكرارًا في مخرجات النموذج: " + (predictsStrabismus ? "strabismus" : "strabismus-free"))
-      : (!hasBinaryVote ? "Experimental model output is inconclusive" : "Most frequent experimental model label: " + binary.predicted_label);
+      ? (!hasBinaryVote ? "مخرجات النموذج غير حاسمة؛ عدد اللقطات أو اتفاق التصويت غير كافٍ" : "الفئة الأكثر تكرارًا في مخرجات النموذج: " + (predictsStrabismus ? "strabismus" : "strabismus-free"))
+      : (!hasBinaryVote ? "Experimental model output is inconclusive: too few frames or insufficient vote agreement" : "Most frequent experimental model label: " + binary.predicted_label);
     resultCard.appendChild(resultValue);
 
     const counts = binary.vote_counts || {};
