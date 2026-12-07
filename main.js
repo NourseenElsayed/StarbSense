@@ -1424,6 +1424,62 @@ function showPythonChart(id, src, alt) {
   image.src = src;
 }
 
+function renderEyeMotionSummary(metrics = []) {
+  const panel = $("eye-motion-summary");
+  const target = $("eye-motion-table");
+  if (!panel || !target) return;
+  target.replaceChildren();
+  if (!Array.isArray(metrics) || !metrics.length) {
+    panel.hidden = true;
+    return;
+  }
+
+  const arabic = currentLanguage === "ar";
+  const columns = arabic
+    ? ["المرحلة", "الإطارات", "وسيط سرعة حركة القزحية", "سرعة الحركة P95", "متوسط اختلاف موضع العينين"]
+    : ["Task", "Frames", "Median iris speed", "P95 speed", "Mean binocular difference"];
+  const table = document.createElement("table");
+  table.className = "data-table";
+  const head = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  columns.forEach(label => {
+    const th = document.createElement("th");
+    th.textContent = label;
+    headRow.appendChild(th);
+  });
+  head.appendChild(headRow);
+  table.appendChild(head);
+
+  const body = document.createElement("tbody");
+  metrics.forEach(item => {
+    const row = document.createElement("tr");
+    const values = [
+      item.task_index,
+      item.frames,
+      item.median_iris_speed_norm_per_sec,
+      item.p95_iris_speed_norm_per_sec,
+      item.mean_binocular_position_difference
+    ];
+    values.forEach(value => {
+      const cell = document.createElement("td");
+      cell.textContent = value === null || value === undefined || !Number.isFinite(Number(value))
+        ? "—"
+        : (typeof value === "number" ? value.toFixed(4) : String(value));
+      row.appendChild(cell);
+    });
+    body.appendChild(row);
+  });
+  table.appendChild(body);
+  target.appendChild(table);
+  const note = document.createElement("p");
+  note.className = "automatic-result-note";
+  note.textContent = arabic
+    ? "السرعة بوحدات الإحداثيات النسبية في الثانية، وليست زاوية نظر مُعايرة أو معيارًا تشخيصيًا."
+    : "Speed uses normalized coordinate units per second; it is not a calibrated gaze angle or diagnostic threshold.";
+  target.appendChild(note);
+  panel.hidden = false;
+}
+
 async function runPythonAnalysis() {
   const status = document.getElementById("analytics-status");
   const summary = document.getElementById("analytics-summary");
@@ -1435,6 +1491,7 @@ async function runPythonAnalysis() {
     status.textContent = t("No session data");
     summary.textContent = t("No frames were recorded, so Python analysis was skipped.");
     if (chartContainer) chartContainer.replaceChildren();
+    renderEyeMotionSummary([]);
     return;
   }
 
@@ -1461,6 +1518,7 @@ async function runPythonAnalysis() {
     status.textContent = t("Python analysis complete");
     latestAnalysis = result;
     renderSimpleFinalResult(result);
+    renderEyeMotionSummary(result.eye_motion_by_task || []);
 
     const lines = [
       `Python analyzed ${result.sample_count ?? 0} recorded frames.`,
