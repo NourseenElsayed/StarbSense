@@ -13,10 +13,10 @@ StarbSense is an experimental, child-friendly visual-target-following and facial
 - Per-frame technical metadata: timestamps, camera resolution/frame rate where exposed, task metadata, page visibility, and non-identifying lighting summaries.
 - CSV export and local Flask/Python analysis.
 - Data-quality summaries and seven charts, including task-level and task-group coverage and heuristic lighting trends.
-- Automatic webcam-image classification is disabled. The live session records face/iris landmarks and technical quality measurements only. The separate, optional image experiment requires the user to deliberately upload a static, pre-cropped eye-pair image; its output is an exploratory dataset label, not a screening result.
+- The live session automatically captures one eye-pair crop per protocol stage after a short settling interval, then sends the crops to the configured image-model API for experimental binary and five-class predictions. The app also records face/iris landmarks and technical quality measurements. Model labels are exploratory only and have not been validated on webcam crops or against an independent clinical reference standard.
 - A local, rule-based evidence guide for project FAQs and general eye-care next steps; it is not a generative AI model and never diagnoses.
 
-The browser processes the live camera stream locally and sends derived numeric session measurements to the StarbSense API for chart analysis. Automatically prepared eye-region crops, when present, remain in browser memory and are not sent to the API or used for model inference. The separate image-model experiment sends only a static image that the user deliberately selects for upload; the prediction endpoint processes it in memory and does not write it to disk. Raw video, audio, and camera device identifiers are not sent.
+The browser processes the live camera stream locally and sends derived numeric session measurements to the StarbSense API for chart analysis. Automatically prepared eye-region crops remain in browser memory and are sent to the configured same-origin prediction endpoint for experimental inference; the endpoint processes them in memory and does not write them to disk. Raw video, audio, and camera device identifiers are not sent. Raw video, audio, and camera device identifiers are not sent.
 
 ## Run locally
 

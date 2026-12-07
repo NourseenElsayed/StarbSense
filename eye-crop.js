@@ -38,3 +38,18 @@ export function getSquareEyeCropRect(frameWidth, frameHeight, xs, ys) {
 
   return { x, y, size };
 }
+
+
+/**
+ * Capture after the participant has had time to follow the current target.
+ * The first frame immediately after a target change is often a transition,
+ * not a representative fixation frame.
+ */
+export function shouldCaptureEyeCrop(taskElapsedMs, taskDurationMs) {
+  if (!Number.isFinite(taskElapsedMs) || !Number.isFinite(taskDurationMs) || taskElapsedMs < 0 || taskDurationMs <= 0) {
+    return false;
+  }
+  // Divide after multiplying to avoid floating-point threshold drift (e.g. 55% of 1400 ms).
+  const captureAfterMs = Math.min(800, Math.max(350, (taskDurationMs * 55) / 100));
+  return taskElapsedMs >= captureAfterMs;
+}
