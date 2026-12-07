@@ -10,10 +10,10 @@ This document defines a safe, reproducible path from an approved research datase
 - Existing eye/iris geometry is a measurement heuristic, not a clinically calibrated gaze estimate.
 - Existing quality checks assess whether a face/eye sample is usable; they do not establish a diagnosis.
 - The current star-following task is not an Alternate Cover Test.
-- Two exploratory HOG + SVM image-classifier artifacts (binary and five-class) are documented from the supplied static-image archives. They are local-only artifacts and are not committed to GitHub.
-- The browser can submit selected eye-pair crops to the Flask inference endpoints when the corresponding model files are installed on the API host. Applying static-image models to live webcam crops is experimental; this camera-to-dataset transfer has not been validated.
-- The Mendeley NASNet TFLite artifact is an optional, separate inference path. Its output class mapping and calibration are unverified; it is never interpreted as a diagnosis.
-- Flask receives derived numeric session measurements and selected eye-pair crops for in-memory inference. Raw video/audio are not sent, and the image-prediction endpoints do not save submitted crops. In production, the browser calls same-origin `/api/*` routes; local Vite development proxies those routes to Flask.
+- The browser tracks MediaPipe face/iris landmarks frame by frame and exports timestamped numeric measurements; it does not send eye crops to an image classifier in the live video workflow.
+- The first offline video-sequence baseline is implemented in `tools/train_video_sequence.py`. It aggregates each recording's timestamped landmark series into temporal features and trains a Random Forest using participant-separated splits.
+- The baseline consumes per-recording CSV exports derived from video. It is not an end-to-end raw-pixel video neural network, and it requires approved, independently labeled recordings before training.
+- Flask receives derived numeric session measurements for temporal analysis. Raw video/audio are not sent. In production, the browser calls same-origin `/api/*` routes; local Vite development proxies those routes to Flask.
 
 ## Data modalities must stay separate
 
@@ -156,3 +156,10 @@ The script re-checks the official article title, CC BY 4.0 license, exact file I
 **Interpretation limit:** this spreadsheet contains clinical measurement data, not webcam imagery or temporal eye-movement samples. It can support a separate descriptive analysis of clinical measurements; it cannot train or validate StarbSense's webcam image/video classifier. Do not expose participant-level health data in public commits, even if the source record describes the file as anonymized.
 
 The download endpoint returned HTTP 403 in the hosted execution environment. The script is committed and ready, but the actual spreadsheet bytes have not been retrieved or inspected in this session.
+
+
+## Video-sequence baseline (2026-12-07)
+
+The first temporal training workflow is available in [VIDEO_MODEL_TRAINING.md](VIDEO_MODEL_TRAINING.md). It expects one timestamped frame-feature CSV per approved recording, a pseudonymous participant ID, an exact documented label, a qualified reference-test source, and an approved use/license record. It trains on recordings, not independent frames, and keeps participants separated across train, validation and held-out test. Existing `requirements.txt` already contains the required Python packages; no large deep-learning download is needed for this baseline.
+
+This is deliberately a first baseline. It does not establish that the data are representative, that the labels are clinically correct, or that the model can diagnose or screen for strabismus.

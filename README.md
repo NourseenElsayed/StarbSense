@@ -13,10 +13,11 @@ StarbSense is an experimental, child-friendly visual-target-following and facial
 - Per-frame technical metadata: timestamps, camera resolution/frame rate where exposed, task metadata, page visibility, and non-identifying lighting summaries.
 - CSV export and local Flask/Python analysis.
 - Data-quality summaries and seven charts, including task-level and task-group coverage and heuristic lighting trends.
-- The live session automatically captures one eye-pair crop per protocol stage after a short settling interval, then sends the crops to the configured image-model API for experimental binary and five-class predictions. The app also records face/iris landmarks and technical quality measurements. Model labels are exploratory only and have not been validated on webcam crops or against an independent clinical reference standard.
+- The live session tracks face and iris landmarks frame by frame and records timestamped eye-movement features. Static-image classification is not part of the live video workflow.
+- An offline video-sequence training baseline is provided in `tools/train_video_sequence.py`. It learns from per-recording CSV time series derived from video, with participant-separated train/validation/test splits. It is research-only and requires approved, independently labeled recordings.
 - A local, rule-based evidence guide for project FAQs and general eye-care next steps; it is not a generative AI model and never diagnoses.
 
-The browser processes the live camera stream locally and sends derived numeric session measurements to the StarbSense API for chart analysis. Automatically prepared eye-region crops remain in browser memory and are sent to the configured same-origin prediction endpoint for experimental inference; the endpoint processes them in memory and does not write them to disk. Raw video, audio, and camera device identifiers are not sent. Raw video, audio, and camera device identifiers are not sent.
+The browser processes the live camera stream locally and sends derived numeric session measurements to the StarbSense API for temporal analysis. Raw video, audio, and camera device identifiers are not sent.
 
 ## Run locally
 
@@ -62,13 +63,13 @@ GitHub Actions runs the Python checks and Vite build on pushes and pull requests
 - Bright-pixel candidates can arise from reflections, glasses, skin, sclera, and lighting. They are not proof of corneal reflections.
 - Lighting flags use heuristic thresholds only; they are not validated participant-exclusion criteria.
 - The current star-following sequence is an experimental task, not a clinical cover test or validated examination protocol.
-- The two image classifiers are exploratory dataset-trained baselines applied to selected live-session eye crops. They have not been validated on real-world webcam images or against an independent clinical reference standard, and must not be used to diagnose, screen for, or rule out an eye condition.
+- The video-sequence baseline is an offline research experiment based on temporal summaries of MediaPipe-derived landmarks. It is not clinically validated and must not be used to diagnose, screen for, or rule out an eye condition.
 
 Do not claim diagnostic accuracy, sensitivity, specificity, or screening performance without an appropriately designed, independently supervised validation study and a suitable clinical reference standard.
 
 ## Participant privacy and research governance
 
-Obtain the required school/competition approvals, parent/guardian permission, and participant assent before collecting data from minors. Minimize collected metadata, use coded participant IDs, store exports securely, and do not publish identifiable data. The app sends derived numeric session measurements and selected cropped eye-pair images to the local Flask service; it does not send raw video/audio to a remote service. The prediction endpoint processes crops in memory and does not save them to disk.
+Obtain the required school/competition approvals, parent/guardian permission, and participant assent before collecting data from minors. Minimize collected metadata, use coded participant IDs, store exports securely, and do not publish identifiable data. The app sends derived numeric session measurements to the local Flask service; it does not send raw video/audio to a remote service.
 
 ## Project documentation
 
@@ -80,7 +81,7 @@ Obtain the required school/competition approvals, parent/guardian permission, an
 - [Research libraries and dataset registry](docs/RESEARCH_RESOURCES.md)
 - [Data pipeline and model-readiness plan](docs/DATA_PIPELINE.md)
 - [Exploratory dataset baseline training report](docs/MODEL_BASELINE_REPORT.md)
-- [How to run the separate image-model experiment](docs/USING_IMAGE_MODELS.md)
+- [Video-sequence model training guide](docs/VIDEO_MODEL_TRAINING.md)
 - [Baseline metrics (JSON)](public/research/model-baseline-results.json)
 - [Local research data instructions](data/README.md)
 

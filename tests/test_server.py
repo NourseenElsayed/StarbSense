@@ -1,10 +1,13 @@
 import base64
+import io
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from server import app
+from analyze_starb_sense import summarize_eye_motion_by_task
+import pandas as pd
 
 
 class ServerApiTests(unittest.TestCase):
@@ -59,6 +62,59 @@ class ServerApiTests(unittest.TestCase):
                 "http://127.0.0.1:5173",
             )
             mocked.assert_called_once()
+
+    def test_live_webcam_inference_is_skipped_before_model_loading(self):
+        with patch("server.load_image_models") as load_models:
+            response = self.client.post(
+                "/api/model-predict",
+                data={
+                    "image": (io.BytesIO(b"not-needed-for-skipped-inference"), "capture.jpg"),
+                    "task": "both",
+                    "source": "live_session",
+                },
+                content_type="multipart/form-data",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        predictions = response.get_json()["predictions"]
+        self.assertTrue(predictions["binary"]["model_evaluation_skipped"])
+        self.assertTrue(predictions["five_class"]["model_evaluation_skipped"])
+        self.assertEqual(predictions["binary"]["predicted_label"] if "predicted_label" in predictions["binary"] else None, None)
+        load_models.assert_not_called()
+
+    def test_unknown_image_source_is_rejected(self):
+        response = self.client.post(
+            "/api/model-predict",
+            data={
+                "image": (io.BytesIO(b"test"), "capture.jpg"),
+                "task": "binary",
+                "source": "unknown",
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("supported image source", response.get_json()["error"])
+
+    def test_eye_motion_summary_uses_video_frame_sequence(self):
+        frames = pd.DataFrame([
+            {"elapsed_ms": 0, "task_index": 1, "left_iris_horizontal_relative": 0.1,
+             "left_iris_vertical_relative": 0.0, "right_iris_horizontal_relative": 0.1,
+             "right_iris_vertical_relative": 0.0},
+            {"elapsed_ms": 100, "task_index": 1, "left_iris_horizontal_relative": 0.2,
+             "left_iris_vertical_relative": 0.0, "right_iris_horizontal_relative": 0.15,
+             "right_iris_vertical_relative": 0.0},
+            {"elapsed_ms": 200, "task_index": 1, "left_iris_horizontal_relative": 0.3,
+             "left_iris_vertical_relative": 0.0, "right_iris_horizontal_relative": 0.2,
+             "right_iris_vertical_relative": 0.0},
+        ])
+
+        result = summarize_eye_motion_by_task(frames)
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["frames"], 3)
+        self.assertEqual(result[0]["paired_iris_frames"], 3)
+        self.assertAlmostEqual(result[0]["median_iris_speed_norm_per_sec"], 0.75, places=5)
+        self.assertAlmostEqual(result[0]["mean_binocular_position_difference"], 0.05, places=5)
 
     def test_unapproved_origin_does_not_receive_cors_permission(self):
         response = self.client.get(

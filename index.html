@@ -220,24 +220,20 @@
         <div class="analytics-heading">
           <p class="eyebrow">SESSION ANALYTICS</p>
           <h2 id="analytics-title">Session result and analysis</h2>
-          <p class="section-description">Review the experimental model output first, then explore the recorded measurements and charts.</p>
+          <p class="section-description">Review the recorded eye-movement measurements, temporal patterns, and data-quality charts.</p>
         </div>
-        <article id="automatic-model-result" class="model-prediction-result automatic-model-result" hidden aria-live="polite">
-          <strong class="automatic-result-heading">Camera-session analysis</strong>
-          <section class="automatic-diagnosis-card is-inconclusive">
-            <span class="automatic-diagnosis-kicker">Experimental strabismus indicator</span>
-            <strong class="automatic-diagnosis-value">Inconclusive — webcam classification is not validated</strong>
-            <small>StarbSense cannot currently determine whether strabismus is present or absent from this camera session.</small>
-          </section>
-          <section class="automatic-type-card">
-            <strong>Experimental classification</strong>
-            <p class="automatic-type-value">Not available for live-camera sessions</p>
-            <small>Subtype labels and model confidence are shown only when a validated inference is available.</small>
-          </section>
-          <p class="automatic-result-note">These results are research measurements, not a medical diagnosis. A reassuring or inconclusive result does not rule out strabismus.</p>
+        <article id="video-motion-result" class="model-prediction-result" aria-live="polite">
+          <strong class="automatic-result-heading">Video-based eye movement analysis</strong>
+          <p>StarbSense analyzes frame-by-frame iris landmarks, relative eye positions, head movement proxies, and binocular movement patterns across the full tracking sequence.</p>
+          <p class="automatic-result-note">These are experimental motion measurements, not a diagnosis. Model training for strabismus classification requires independently labeled video sequences.</p>
         </article>
       
-<div id="python-charts" class="python-charts"></div>
+<section id="eye-motion-summary" class="model-prediction-result" aria-live="polite" hidden>
+          <h3>Video-based eye movement metrics</h3>
+          <p>Frame-to-frame movement and binocular position summaries for each protocol stage.</p>
+          <div id="eye-motion-table"></div>
+        </section>
+        <div id="python-charts" class="python-charts"></div>
 
         <div class="section-heading analytics-heading">
           <div>
