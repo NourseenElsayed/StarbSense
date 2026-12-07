@@ -58,6 +58,55 @@ def save_chart(path, title, xlabel, ylabel):
     plt.close()
 
 
+
+def summarize_eye_motion_by_task(df):
+    """Summarize frame-to-frame iris motion and binocular disparity per task.
+
+    Coordinates are normalized relative iris positions, not calibrated gaze angles.
+    Speed is expressed in normalized coordinate units per second.
+    """
+    required = ["elapsed_ms", "task_index"] + RELATIVE_COLUMNS
+    if any(column not in df.columns for column in required):
+        return []
+
+    work = df[required].copy()
+    for column in required:
+        work[column] = pd.to_numeric(work[column], errors="coerce")
+    work = work.dropna(subset=["elapsed_ms", "task_index"])
+
+    summaries = []
+    for task_index, group in work.groupby("task_index", dropna=True):
+        group = group.sort_values("elapsed_ms").reset_index(drop=True)
+        left_h, left_v = group["left_iris_horizontal_relative"], group["left_iris_vertical_relative"]
+        right_h, right_v = group["right_iris_horizontal_relative"], group["right_iris_vertical_relative"]
+        dt = group["elapsed_ms"].diff() / 1000.0
+        valid_dt = dt.gt(0) & dt.le(1.0)
+
+        left_speed = np.hypot(left_h.diff(), left_v.diff()) / dt
+        right_speed = np.hypot(right_h.diff(), right_v.diff()) / dt
+        speeds = pd.concat([left_speed[valid_dt], right_speed[valid_dt]], ignore_index=True)
+        speeds = speeds.replace([np.inf, -np.inf], np.nan).dropna()
+
+        paired = pd.DataFrame({
+            "horizontal": (left_h - right_h).abs(),
+            "vertical": (left_v - right_v).abs(),
+        }).dropna()
+        binocular_distance = np.hypot(paired["horizontal"], paired["vertical"])
+
+        summaries.append({
+            "task_index": int(task_index),
+            "frames": int(len(group)),
+            "paired_iris_frames": int(len(paired)),
+            "median_iris_speed_norm_per_sec": round(float(speeds.median()), 6) if not speeds.empty else None,
+            "p95_iris_speed_norm_per_sec": round(float(speeds.quantile(0.95)), 6) if not speeds.empty else None,
+            "mean_binocular_position_difference": round(float(binocular_distance.mean()), 6) if not binocular_distance.empty else None,
+            "p95_binocular_position_difference": round(float(binocular_distance.quantile(0.95)), 6) if not binocular_distance.empty else None,
+            "left_horizontal_range": round(float(left_h.max() - left_h.min()), 6) if left_h.notna().any() else None,
+            "right_horizontal_range": round(float(right_h.max() - right_h.min()), 6) if right_h.notna().any() else None,
+        })
+    return summaries
+
+
 def analyze(csv_file):
     csv_file = Path(csv_file)
     output_dir = csv_file.parent / "analysis"
@@ -186,6 +235,9 @@ def analyze(csv_file):
     ).round(2)
     grouped_by_direction.to_csv(output_dir / "task_group_summary.csv", index=False)
 
+    eye_motion_by_task = summarize_eye_motion_by_task(df)
+    pd.DataFrame(eye_motion_by_task).to_csv(output_dir / "eye_motion_by_task.csv", index=False)
+
     total = int(len(df))
     detected = int(face_detected.sum())
     left_count = int(left_valid.sum())
@@ -196,6 +248,8 @@ def analyze(csv_file):
     high_brightness_count = int((lighting > 225).sum())
 
     summary = {
+        "eye_motion_by_task": eye_motion_by_task,
+        "eye_motion_metrics_note": "Experimental normalized iris-motion and binocular-position summaries; not calibrated gaze angles, a diagnosis, or a validated screening result.",
         "sample_count": total,
         "charts_available": plt is not None,
         "total_recorded_frames": total,
