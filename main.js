@@ -2430,6 +2430,107 @@ applyLanguage(currentLanguage);
 syncPageFromHash();
 
 
+// Independent static-image research experiment. Never uses webcam frames.
+function initializeResearchImageTest() {
+  const fileInput = $("research-image-file");
+  const preview = $("research-image-preview");
+  const submit = $("research-image-submit");
+  const status = $("research-image-status");
+  const output = $("research-image-output");
+  if (!fileInput || !preview || !submit || !status || !output) return;
+
+  let selectedFile = null;
+  let previewUrl = null;
+
+  fileInput.addEventListener("change", () => {
+    selectedFile = fileInput.files?.[0] || null;
+    output.replaceChildren();
+    status.textContent = "";
+
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+    preview.hidden = true;
+    submit.disabled = true;
+
+    if (!selectedFile) return;
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(selectedFile.type)) {
+      selectedFile = null;
+      fileInput.value = "";
+      status.textContent = "Choose a JPG, PNG, or WEBP image.";
+      return;
+    }
+
+    if (selectedFile.size > 8 * 1024 * 1024) {
+      selectedFile = null;
+      fileInput.value = "";
+      status.textContent = "Image must be 8 MB or smaller.";
+      return;
+    }
+
+    previewUrl = URL.createObjectURL(selectedFile);
+    preview.src = previewUrl;
+    preview.hidden = false;
+    submit.disabled = false;
+  });
+
+  submit.addEventListener("click", async () => {
+    if (!selectedFile || submit.disabled) return;
+
+    submit.disabled = true;
+    status.textContent = "Analyzing image...";
+    output.replaceChildren();
+
+    try {
+      const payload = new FormData();
+      payload.append("image", selectedFile, selectedFile.name);
+      // The API accepts "binary", not the obsolete "binary_candidate" value.
+      payload.append("task", "binary");
+
+      const response = await fetch("/api/model-predict", {
+        method: "POST",
+        body: payload
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+
+      const title = document.createElement("h4");
+      title.textContent = "Research model output";
+
+      const prediction = document.createElement("p");
+      prediction.textContent = `Model label: ${result.predicted_label || "Unavailable"}`;
+
+      const scoreTitle = document.createElement("p");
+      scoreTitle.textContent = "Raw SVM decision scores (not percentages):";
+
+      const scores = document.createElement("ul");
+      if (result.decision_scores && typeof result.decision_scores === "object") {
+        for (const [label, value] of Object.entries(result.decision_scores)) {
+          const item = document.createElement("li");
+          item.textContent = `${label}: ${value}`;
+          scores.appendChild(item);
+        }
+      }
+
+      const note = document.createElement("p");
+      note.textContent = result.interpretation ||
+        "Experimental output for one image only. Not a diagnosis or medical screening result.";
+
+      const inputInfo = document.createElement("p");
+      inputInfo.textContent = `Model input: ${result.model_input || "Not specified"}`;
+
+      output.append(title, prediction, scoreTitle, scores, note, inputInfo);
+      status.textContent = "Analysis completed.";
+    } catch (error) {
+      status.textContent = `Image analysis failed: ${error.message || "Unknown error"}`;
+    } finally {
+      submit.disabled = !selectedFile;
+    }
+  });
+}
+
+initializeResearchImageTest();
+
 // Automatically capture one eye-pair crop per protocol stage during the live test.
 // Crops are held in browser memory, then selected eye-pair images are sent to the StarbSense API for inference and are not stored by the endpoint.
 function queueAutomaticEyeCrop(landmarks, stageIndex) {
