@@ -5,8 +5,6 @@ import cvModule from "@techstark/opencv-js";
 import { startCameraQualityMonitor, inspectFaceGeometry } from "./quality-monitor.js";
 import { calculateFaceAxis, calculateRelativeIris, summarizeBinocularResponse } from "./eye-metrics.js";
 import { createSessionGuard, getSessionQualityIssue } from "./session-guard.js";
-import { getSquareEyeCropRect, shouldCaptureEyeCrop } from "./eye-crop.js";
-import { aggregateSessionPredictions } from "./session-predictions.js";
 
 const $ = (id) => document.getElementById(id);
 const PAGE_IDS = ["test", "analysis", "assistant"];
@@ -299,8 +297,6 @@ let taskIndex = -1;
 let processedFrames = 0;
 let faceFrames = 0;
 let samples = [];
-let automaticEyeCrops = new Map();
-let automaticEyeCropCount = 0;
 let sessionId = "";
 let sessionStartedAt = "";
 let cameraMetadata = {};
@@ -1222,7 +1218,6 @@ function recordFrame(now) {
       sample.camera_quality_ready_at_start = latestCameraQuality.ready ? 1 : 0;
 
       samples.push(sample);
-      if (landmarks && taskIndex >= 0 && shouldCaptureEyeCrop(sample.task_elapsed_ms, currentTask?.durationMs)) queueAutomaticEyeCrop(landmarks, taskIndex);
 
       updateStats();
     } catch (error) {
@@ -1313,8 +1308,6 @@ function startAdventure() {
     currentLanguage === "ar" ? "الجلسة الجديدة قيد التسجيل؛ ستظهر نتائجها بعد الانتهاء." : "A new session is being recorded. Its results will appear when it finishes.",
     "info"
   );
-  automaticEyeCrops = new Map();
-  automaticEyeCropCount = 0;
   processedFrames = 0;
   faceFrames = 0;
   taskIndex = -1;
@@ -1744,7 +1737,6 @@ function finishAdventure() {
 
   updateStats();
   renderDashboard();
-  void finalizeAutomaticEyeCrops();
   void runPythonAnalysis();
 }
 
@@ -1861,12 +1853,9 @@ function renderSimpleFinalResult(result = null) {
   detail.textContent = complete
     ? (currentLanguage === "ar" ? "تم تسجيل قدر كافٍ من بيانات الجلسة وفق معايير جودة التسجيل الحالية." : "Enough session data was recorded according to the current recording-quality checks.")
     : (currentLanguage === "ar" ? "البيانات المسجلة لا تحقق معايير اكتمال الجلسة الحالية. راجعي جودة التسجيل أو أعيدي الجلسة." : "The recorded data did not meet the current session-completeness checks. Review recording quality or repeat the session.");
-  const cropNote = currentLanguage === "ar"
-    ? ` لقطات العينين المقصوصة تلقائيًا أثناء الاختبار: ${automaticEyeCropCount} من ${sequence.length} مرحلة.`
-    : ` Eye-region frames automatically cropped during the test: ${automaticEyeCropCount} of ${sequence.length} stages.`;
-  meaning.textContent = (currentLanguage === "ar"
-    ? "هذه نتيجة اكتمال التسجيل فقط، وليست تحديدًا لوجود الحَوَل أو عدمه. افتحي صفحة التحليلات لمراجعة القياسات."
-    : "This reports recording completeness only; it does not determine whether strabismus is present. Open Analytics to review the measurements.") + cropNote;
+  meaning.textContent = currentLanguage === "ar"
+    ? "هذه نتيجة اكتمال تسجيل الفيديو فقط، وليست تحديدًا لوجود الحَوَل أو عدمه. افتحي صفحة التحليلات لمراجعة حركة القزحيتين واستجابة العينين عبر الزمن."
+    : "This reports video-recording completeness only; it does not determine whether strabismus is present. Open Analytics to review iris movement and binocular response over time.";
 }
 
 function renderDashboard() {
@@ -2293,7 +2282,6 @@ stopButton.onclick = () => {
 
   updateStats();
   renderDashboard();
-  void finalizeAutomaticEyeCrops();
   void runPythonAnalysis();
 };
 
@@ -2428,455 +2416,6 @@ Object.assign(reverseTranslations, Object.fromEntries(
 
 applyLanguage(currentLanguage);
 syncPageFromHash();
-
-
-// Independent static-image research experiment. Never uses webcam frames.
-function initializeResearchImageTest() {
-  const fileInput = $("research-image-file");
-  const preview = $("research-image-preview");
-  const submit = $("research-image-submit");
-  const status = $("research-image-status");
-  const output = $("research-image-output");
-  if (!fileInput || !preview || !submit || !status || !output) return;
-
-  let selectedFile = null;
-  let previewUrl = null;
-
-  fileInput.addEventListener("change", () => {
-    selectedFile = fileInput.files?.[0] || null;
-    output.replaceChildren();
-    status.textContent = "";
-
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = null;
-    preview.hidden = true;
-    submit.disabled = true;
-
-    if (!selectedFile) return;
-
-    if (!["image/jpeg", "image/png", "image/webp"].includes(selectedFile.type)) {
-      selectedFile = null;
-      fileInput.value = "";
-      status.textContent = "Choose a JPG, PNG, or WEBP image.";
-      return;
-    }
-
-    if (selectedFile.size > 8 * 1024 * 1024) {
-      selectedFile = null;
-      fileInput.value = "";
-      status.textContent = "Image must be 8 MB or smaller.";
-      return;
-    }
-
-    previewUrl = URL.createObjectURL(selectedFile);
-    preview.src = previewUrl;
-    preview.hidden = false;
-    submit.disabled = false;
-  });
-
-  submit.addEventListener("click", async () => {
-    if (!selectedFile || submit.disabled) return;
-
-    submit.disabled = true;
-    status.textContent = "Analyzing image...";
-    output.replaceChildren();
-
-    try {
-      const payload = new FormData();
-      payload.append("image", selectedFile, selectedFile.name);
-      // The API accepts "binary", not the obsolete "binary_candidate" value.
-      payload.append("task", "binary");
-
-      const response = await fetch("/api/model-predict", {
-        method: "POST",
-        body: payload
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
-
-      const title = document.createElement("h4");
-      title.textContent = "Research model output";
-
-      const prediction = document.createElement("p");
-      prediction.textContent = `Model label: ${result.predicted_label || "Unavailable"}`;
-
-      const scoreTitle = document.createElement("p");
-      scoreTitle.textContent = "Raw SVM decision scores (not percentages):";
-
-      const scores = document.createElement("ul");
-      if (result.decision_scores && typeof result.decision_scores === "object") {
-        for (const [label, value] of Object.entries(result.decision_scores)) {
-          const item = document.createElement("li");
-          item.textContent = `${label}: ${value}`;
-          scores.appendChild(item);
-        }
-      }
-
-      const note = document.createElement("p");
-      note.textContent = result.interpretation ||
-        "Experimental output for one image only. Not a diagnosis or medical screening result.";
-
-      const inputInfo = document.createElement("p");
-      inputInfo.textContent = `Model input: ${result.model_input || "Not specified"}`;
-
-      output.append(title, prediction, scoreTitle, scores, note, inputInfo);
-      status.textContent = "Analysis completed.";
-    } catch (error) {
-      status.textContent = `Image analysis failed: ${error.message || "Unknown error"}`;
-    } finally {
-      submit.disabled = !selectedFile;
-    }
-  });
-}
-
-initializeResearchImageTest();
-
-// Automatically capture one eye-pair crop per protocol stage during the live test.
-// Crops are held in browser memory, then selected eye-pair images are sent to the StarbSense API for inference and are not stored by the endpoint.
-function queueAutomaticEyeCrop(landmarks, stageIndex) {
-  if (automaticEyeCrops.has(stageIndex) || !camera.videoWidth || !camera.videoHeight) return;
-  const frame = document.createElement("canvas");
-  frame.width = camera.videoWidth;
-  frame.height = camera.videoHeight;
-  const frameContext = frame.getContext("2d");
-  if (!frameContext) return;
-  frameContext.drawImage(camera, 0, 0, frame.width, frame.height);
-
-  const eyeIndices = [33, 133, 160, 158, 144, 153, 362, 263, 385, 387, 373, 380, 468, 473];
-  const points = eyeIndices.map(index => landmarks[index]).filter(Boolean);
-  if (points.length < 12) return;
-  const xs = points.map(point => point.x * frame.width);
-  const ys = points.map(point => point.y * frame.height);
-  const cropRect = getSquareEyeCropRect(frame.width, frame.height, xs, ys);
-  if (!cropRect) return;
-
-  // Keep the camera crop square before the API resizes it to 96x96.
-  // This avoids stretching a wide binocular crop into the square shape
-  // used by the static-image training pipeline.
-  const crop = document.createElement("canvas");
-  crop.width = cropRect.size;
-  crop.height = cropRect.size;
-  const context = crop.getContext("2d");
-  if (!context) return;
-  context.drawImage(
-    frame,
-    cropRect.x,
-    cropRect.y,
-    cropRect.size,
-    cropRect.size,
-    0,
-    0,
-    cropRect.size,
-    cropRect.size
-  );
-
-  const blobPromise = new Promise(resolve => crop.toBlob(resolve, "image/jpeg", 0.9))
-    .then(blob => blob && blob.size <= 4 * 1024 * 1024 ? blob : null)
-    .catch(() => null);
-  automaticEyeCrops.set(stageIndex, blobPromise);
-}
-
-async function requestAutomaticModelPrediction(blob, task = "both") {
-  const payload = new FormData();
-  payload.append("image", blob, `starbsense-session-eye-pair-${task}.jpg`);
-  payload.append("task", task);
-  payload.append("source", "live_session");
-  const response = await fetch("/api/model-predict", {
-    method: "POST",
-    body: payload
-  });
-  const result = await response.json().catch(() => ({ error: `HTTP ${response.status}: the API did not return JSON.` }));
-  if (!response.ok) throw new Error(result.error || "Automatic image-model analysis failed.");
-  return result;
-}
-
-
-async function requestMendeleyNasnetPrediction(blob) {
-  const payload = new FormData();
-  payload.append("image", blob, "starbsense-nasnet-eye-crop.jpg");
-  const response = await fetch("/api/mendeley-nasnet-predict", {
-    method: "POST",
-    body: payload
-  });
-  const result = await response.json().catch(() => ({ error: `HTTP ${response.status}: the API did not return JSON.` }));
-  if (!response.ok) throw new Error(result.error || "Mendeley NASNet analysis failed.");
-  return result;
-}
-
-function aggregateMendeleyNasnetOutputs(frameResults, capturedFrameCount) {
-  const vectors = frameResults
-    .map(frame => frame.nasnet?.output_vector)
-    .filter(vector => Array.isArray(vector) && vector.length === 2 &&
-      vector.every(value => Number.isFinite(value)));
-
-  if (!vectors.length) return null;
-
-  const mean = [0, 1].map(index =>
-    vectors.reduce((sum, vector) => sum + vector[index], 0) / vectors.length
-  );
-
-  return {
-    task: "mendeley_nasnet",
-    mean_outputs: mean.map(value => Number(value.toFixed(7))),
-    class_mapping_verified: false,
-    evaluated_frames: vectors.length,
-    captured_frames: capturedFrameCount
-  };
-}
-
-function renderAutomaticModelResults(results = [], stageIndex = null, errorMessage = "") {
-  const panel = $("automatic-model-result");
-  if (!panel) return;
-  modelVoteCharts.forEach(chart => chart.destroy());
-  modelVoteCharts = [];
-  panel.replaceChildren();
-
-  const heading = document.createElement("strong");
-  heading.className = "automatic-result-heading";
-  heading.textContent = currentLanguage === "ar" ? "نتيجة تحليل جلسة الكاميرا" : "Live camera session analysis";
-  panel.appendChild(heading);
-
-  const intro = document.createElement("p");
-  intro.textContent = currentLanguage === "ar"
-    ? "تم حساب النتيجة من لقطات العينين التي التُقطت تلقائيًا أثناء جلسة الكاميرا الحالية."
-    : "Results were calculated from eye-pair frames automatically captured during this live camera session.";
-  panel.appendChild(intro);
-
-  if (results.some(result => result.model_evaluation_skipped)) {
-    const validationNote = document.createElement("p");
-    validationNote.className = "automatic-result-note";
-    validationNote.textContent = currentLanguage === "ar"
-      ? "تم إيقاف تصنيف لقطات الكاميرا تلقائيًا: النماذج الحالية مدرّبة على صور ثابتة، ولم يتم التحقق من أدائها على قصاصات كاميرا الويب أو مقارنتها بتقييم سريري. لذلك لن نعرض تخمينًا قد يكون مضللًا."
-      : "Automatic webcam classification is paused. The current models were trained on static images and have not been validated on webcam crops against clinical reference labels, so the app will not show a potentially misleading guess.";
-    panel.appendChild(validationNote);
-  }
-
-  if (errorMessage) {
-    const error = document.createElement("p");
-    error.className = "automatic-result-error";
-    error.textContent = currentLanguage === "ar"
-      ? "تعذّر إكمال التحليل: " + errorMessage + ". تحقّق من إتاحة واجهة StarbSense API ووجود ملفات الموديلات المطلوبة."
-      : "Analysis could not be completed: " + errorMessage + ". Check that the StarbSense API is available and its required model files are installed.";
-    panel.appendChild(error);
-  }
-
-  const binary = results.find(result => result.task === "binary");
-  const fiveClass = results.find(result => result.task === "five_class");
-
-  if (binary) {
-    const predictsStrabismus = binary.predicted_label === "strabismus";
-    const hasBinaryVote = ["strabismus", "strabismus_free"].includes(binary.predicted_label);
-    const resultCard = document.createElement("section");
-    resultCard.className = "automatic-diagnosis-card " + (!hasBinaryVote ? "is-inconclusive" : predictsStrabismus ? "is-positive" : "is-negative");
-
-    const resultLabel = document.createElement("span");
-    resultLabel.className = "automatic-diagnosis-kicker";
-    resultLabel.textContent = currentLanguage === "ar" ? "ملخص تصويت النموذج عبر لقطات الجلسة" : "Model vote across session frames";
-    resultCard.appendChild(resultLabel);
-
-    const resultValue = document.createElement("strong");
-    resultValue.className = "automatic-diagnosis-value";
-    resultValue.textContent = currentLanguage === "ar"
-      ? (!hasBinaryVote ? "مخرجات النموذج غير حاسمة؛ عدد اللقطات أو اتفاق التصويت غير كافٍ" : "الفئة الأكثر تكرارًا في مخرجات النموذج: " + (predictsStrabismus ? "strabismus" : "strabismus-free"))
-      : (!hasBinaryVote ? "Experimental model output is inconclusive: too few frames or insufficient vote agreement" : "Most frequent experimental model label: " + binary.predicted_label);
-    resultCard.appendChild(resultValue);
-
-    const counts = binary.vote_counts || {};
-    const voteSummary = document.createElement("small");
-    voteSummary.textContent = currentLanguage === "ar"
-      ? "اللقطات التي حللها النموذج: " + (binary.evaluated_frames || 0) + " من " + (binary.captured_frames || 0) + ". التصويت: حول " + (counts.strabismus || 0) + "، دون حول " + (counts.strabismus_free || 0) + "."
-      : "Frames analyzed: " + (binary.evaluated_frames || 0) + " of " + (binary.captured_frames || 0) + ". Votes: strabismus " + (counts.strabismus || 0) + ", strabismus-free " + (counts.strabismus_free || 0) + ".";
-    resultCard.appendChild(voteSummary);
-    const voteCanvas = document.createElement("canvas");
-    const voteWrap = document.createElement("div");
-    voteWrap.className = "analytics-chart";
-    voteWrap.appendChild(voteCanvas);
-    resultCard.appendChild(voteWrap);
-    panel.appendChild(resultCard);
-    modelVoteCharts.push(new Chart(voteCanvas, {
-      type: "bar",
-      data: {
-        labels: [currentLanguage === "ar" ? "حَوَل" : "Strabismus", currentLanguage === "ar" ? "دون حَوَل" : "Strabismus-free"],
-        datasets: [{ label: currentLanguage === "ar" ? "عدد التصويتات" : "Vote count", data: [counts.strabismus || 0, counts.strabismus_free || 0] }]
-      },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
-    }));
-  }
-
-  if (fiveClass) {
-    const typeCard = document.createElement("section");
-    typeCard.className = "automatic-type-card";
-    const typeHeading = document.createElement("strong");
-    typeHeading.textContent = currentLanguage === "ar" ? "الفئة الأكثر تكرارًا في مخرجات التصنيف التجريبي" : "Most frequent experimental class label";
-    typeCard.appendChild(typeHeading);
-    const typeValue = document.createElement("p");
-    typeValue.className = "automatic-type-value";
-    const isNormal = fiveClass.predicted_label === "normal";
-    typeValue.textContent = currentLanguage === "ar"
-      ? (fiveClass.predicted_label === "inconclusive" ? "مخرجات التصنيف غير حاسمة" : "الفئة الأكثر تكرارًا: " + displayModelLabel(fiveClass.predicted_label))
-      : (fiveClass.predicted_label === "inconclusive" ? "Experimental class output is inconclusive" : "Most frequent experimental class label: " + fiveClass.predicted_label);
-    typeCard.appendChild(typeValue);
-    const counts = fiveClass.vote_counts || {};
-    const votes = Object.entries(counts).map(([label, count]) => displayModelLabel(label) + ": " + count).join(" · ");
-    const voteSummary = document.createElement("small");
-    voteSummary.textContent = currentLanguage === "ar"
-      ? "اللقطات المحللة: " + (fiveClass.evaluated_frames || 0) + " من " + (fiveClass.captured_frames || 0) + ". " + votes
-      : "Frames analyzed: " + (fiveClass.evaluated_frames || 0) + " of " + (fiveClass.captured_frames || 0) + ". " + votes;
-    typeCard.appendChild(voteSummary);
-    const classCanvas = document.createElement("canvas");
-    const classWrap = document.createElement("div");
-    classWrap.className = "analytics-chart";
-    classWrap.appendChild(classCanvas);
-    typeCard.appendChild(classWrap);
-    panel.appendChild(typeCard);
-    const classLabels = ["esotropia", "exotropia", "hypertropia", "hypotropia", "normal"];
-    modelVoteCharts.push(new Chart(classCanvas, {
-      type: "bar",
-      data: {
-        labels: classLabels.map(displayModelLabel),
-        datasets: [{ label: currentLanguage === "ar" ? "عدد التصويتات" : "Vote count", data: classLabels.map(label => counts[label] || 0) }]
-      },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
-    }));
-  }
-
-
-  const nasnet = results.find(result => result.task === "mendeley_nasnet");
-  const nasnetUnavailable = results.find(result => result.task === "nasnet_status");
-  if (nasnetUnavailable) {
-    const optionalNote = document.createElement("small");
-    optionalNote.className = "automatic-result-note";
-    optionalNote.textContent = currentLanguage === "ar"
-      ? "موديل NASNet غير متاح على خادم الـAPI الحالي؛ مخرجات HOG-SVM عُرضت بشكل مستقل."
-      : "NASNet is unavailable on this API host; HOG-SVM outputs are shown independently.";
-    panel.appendChild(optionalNote);
-  }
-  if (nasnet) {
-    const nasnetCard = document.createElement("section");
-    nasnetCard.className = "automatic-type-card";
-
-    const nasnetHeading = document.createElement("strong");
-    nasnetHeading.textContent = currentLanguage === "ar"
-      ? "Mendeley NASNet - \u0646\u062a\u064a\u062c\u0629 \u062a\u062c\u0631\u064a\u0628\u064a\u0629"
-      : "Mendeley NASNet - Experimental result";
-    nasnetCard.appendChild(nasnetHeading);
-
-    const values = nasnet.mean_outputs || [];
-
-    const nasnetValue = document.createElement("p");
-    nasnetValue.className = "automatic-type-value";
-    nasnetValue.textContent =
-      "Output 0: " + (values[0] ?? "N/A") +
-      " | Output 1: " + (values[1] ?? "N/A");
-    nasnetCard.appendChild(nasnetValue);
-
-    const interpretation = document.createElement("strong");
-    interpretation.className = "automatic-diagnosis-value";
-    interpretation.textContent = currentLanguage === "ar"
-      ? "القيم الخام متاحة، لكن لا يمكن تحديد فئة حَوَل أو طبيعي منها حاليًا"
-      : "Raw outputs are available, but they cannot currently be mapped to strabismus or normal";
-    nasnetCard.appendChild(interpretation);
-
-    const nasnetNote = document.createElement("small");
-    nasnetNote.textContent = currentLanguage === "ar"
-      ? "ترتيب فئات النموذج ومعنى كل مخرج ومعايرته لم يتم التحقق منها بشكل مستقل؛ لذلك تُعرض القيم كما أعادها النموذج دون تفسير تشخيصي."
-      : "The model's class order, output meaning, and calibration have not been independently verified; values are shown as returned without diagnostic interpretation.";
-    nasnetCard.appendChild(nasnetNote);
-    panel.appendChild(nasnetCard);
-  }
-
-  if (binary && fiveClass && binary.predicted_label !== "inconclusive" && fiveClass.predicted_label !== "inconclusive") {
-    const binaryPositive = binary.predicted_label === "strabismus";
-    const classPositive = fiveClass.predicted_label !== "normal";
-    if (binaryPositive !== classPositive) {
-      const mismatch = document.createElement("p");
-      mismatch.className = "automatic-result-mismatch";
-      mismatch.textContent = currentLanguage === "ar"
-        ? "ملخصا النموذجين اختلفا؛ لذلك تُعرض النتيجة كتقدير بحثي غير حاسم."
-        : "The two model summaries disagree, so the result is an inconclusive research estimate.";
-      panel.appendChild(mismatch);
-    }
-  }
-
-  const note = document.createElement("small");
-  note.className = "automatic-result-note";
-  note.textContent = currentLanguage === "ar"
-    ? "هذه مخرجات تصنيف بحثي تجريبي وليست تشخيصًا طبيًا أو اختبارًا معتمدًا للكشف عن الحَوَل أو استبعاده."
-    : "These are experimental research-classification outputs, not a medical diagnosis or a validated test to detect or rule out strabismus.";
-  panel.appendChild(note);
-
-  if (stageIndex !== null) {
-    const source = document.createElement("small");
-    source.className = "automatic-result-source";
-    source.textContent = currentLanguage === "ar"
-      ? "مصدر التحليل: لقطة تلقائية من المرحلة " + (stageIndex + 1) + " من " + sequence.length + "."
-      : "Analysis source: automatically captured frame from stage " + (stageIndex + 1) + " of " + sequence.length + ".";
-    panel.appendChild(source);
-  } else if (binary || fiveClass) {
-    const source = document.createElement("small");
-    source.className = "automatic-result-source";
-    source.textContent = currentLanguage === "ar"
-      ? "مصدر البيانات: لقطات العينين الملتقطة من بث الكاميرا أثناء الجلسة الحالية فقط."
-      : "Data source: eye-pair frames captured from the camera stream during this session only.";
-    panel.appendChild(source);
-  }
-
-  panel.hidden = false;
-}
-
-async function finalizeAutomaticEyeCrops() {
-  const entries = await Promise.all(
-    [...automaticEyeCrops.entries()].map(async ([stageIndex, promise]) => ({
-      stageIndex,
-      blob: await promise
-    }))
-  );
-  const validEntries = entries.filter(entry => entry.blob instanceof Blob);
-  automaticEyeCropCount = validEntries.length;
-  renderSimpleFinalResult(latestAnalysis);
-
-  const panel = $("automatic-model-result");
-  if (!panel) return;
-
-  if (validEntries.length < 3) {
-    renderAutomaticModelResults([], null,
-      currentLanguage === "ar"
-        ? "عدد قصاصات العينين الصالحة أقل من الحد الأدنى المطلوب (3)."
-        : "Fewer than the 3 usable eye-pair crops required for an experimental session summary were captured."
-    );
-    return;
-  }
-
-  const frameResults = [];
-  const failures = [];
-  for (const entry of validEntries) {
-    try {
-      const response = await requestAutomaticModelPrediction(entry.blob, "both");
-      const predictions = response.predictions || {};
-      frameResults.push({
-        stageIndex: entry.stageIndex,
-        binary: predictions.binary,
-        five_class: predictions.five_class
-      });
-    } catch (error) {
-      failures.push(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  if (!frameResults.length) {
-    renderAutomaticModelResults([], null, failures[0] || "No model predictions were returned.");
-    return;
-  }
-
-  const binary = aggregateSessionPredictions(frameResults, "binary", validEntries.length);
-  const fiveClass = aggregateSessionPredictions(frameResults, "five_class", validEntries.length);
-  const errorMessage = failures.length
-    ? (currentLanguage === "ar"
-        ? "تعذّر تحليل بعض اللقطات (" + failures.length + "): " + failures[0]
-        : failures.length + " frame(s) could not be analyzed: " + failures[0])
-    : "";
-  renderAutomaticModelResults([binary, fiveClass], null, errorMessage);
-}
 
 
 Object.assign(translations, {
