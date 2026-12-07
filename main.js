@@ -2536,8 +2536,8 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
 
   const intro = document.createElement("p");
   intro.textContent = currentLanguage === "ar"
-    ? "تم حساب النتيجة من لقطات العينين التي التُقطت تلقائيًا أثناء جلسة الكاميرا الحالية."
-    : "Results were calculated from eye-pair frames automatically captured during this live camera session.";
+    ? "تم التقاط قصاصات العينين تلقائيًا أثناء جلسة الكاميرا. لا يتم تصنيفها حاليًا لأن النماذج لم تُختبر على قصاصات كاميرا مماثلة."
+    : "Eye-pair crops were captured automatically during this camera session. They are not classified because the models have not been validated on comparable webcam crops.";
   panel.appendChild(intro);
 
   if (results.some(result => result.model_evaluation_skipped)) {
@@ -2731,49 +2731,21 @@ async function finalizeAutomaticEyeCrops() {
   );
   const validEntries = entries.filter(entry => entry.blob instanceof Blob);
   automaticEyeCropCount = validEntries.length;
+
+  // The static-image SVMs have not been validated on webcam-derived crops.
+  // Do not turn repeated unvalidated predictions into a reassuring session label.
+  const validationPaused = ["binary", "five_class"].map(task => ({
+    task,
+    predicted_label: "inconclusive",
+    vote_counts: {},
+    evaluated_frames: 0,
+    captured_frames: validEntries.length,
+    model_evaluation_skipped: true,
+    reason: "Webcam inference is paused until the models are evaluated on representative webcam crops with independent reference labels."
+  }));
+
   renderSimpleFinalResult(latestAnalysis);
-
-  const panel = $("automatic-model-result");
-  if (!panel) return;
-
-  if (validEntries.length < 3) {
-    renderAutomaticModelResults([], null,
-      currentLanguage === "ar"
-        ? "عدد قصاصات العينين الصالحة أقل من الحد الأدنى المطلوب (3)."
-        : "Fewer than the 3 usable eye-pair crops required for an experimental session summary were captured."
-    );
-    return;
-  }
-
-  const frameResults = [];
-  const failures = [];
-  for (const entry of validEntries) {
-    try {
-      const response = await requestAutomaticModelPrediction(entry.blob, "both");
-      const predictions = response.predictions || {};
-      frameResults.push({
-        stageIndex: entry.stageIndex,
-        binary: predictions.binary,
-        five_class: predictions.five_class
-      });
-    } catch (error) {
-      failures.push(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  if (!frameResults.length) {
-    renderAutomaticModelResults([], null, failures[0] || "No model predictions were returned.");
-    return;
-  }
-
-  const binary = aggregateSessionPredictions(frameResults, "binary", validEntries.length);
-  const fiveClass = aggregateSessionPredictions(frameResults, "five_class", validEntries.length);
-  const errorMessage = failures.length
-    ? (currentLanguage === "ar"
-        ? "تعذّر تحليل بعض اللقطات (" + failures.length + "): " + failures[0]
-        : failures.length + " frame(s) could not be analyzed: " + failures[0])
-    : "";
-  renderAutomaticModelResults([binary, fiveClass], null, errorMessage);
+  renderAutomaticModelResults(validationPaused);
 }
 
 
