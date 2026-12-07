@@ -1,4 +1,5 @@
 import base64
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,6 +60,38 @@ class ServerApiTests(unittest.TestCase):
                 "http://127.0.0.1:5173",
             )
             mocked.assert_called_once()
+
+    def test_live_webcam_inference_is_skipped_before_model_loading(self):
+        with patch("server.load_image_models") as load_models:
+            response = self.client.post(
+                "/api/model-predict",
+                data={
+                    "image": (io.BytesIO(b"not-needed-for-skipped-inference"), "capture.jpg"),
+                    "task": "both",
+                    "source": "live_session",
+                },
+                content_type="multipart/form-data",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        predictions = response.get_json()["predictions"]
+        self.assertTrue(predictions["binary"]["model_evaluation_skipped"])
+        self.assertTrue(predictions["five_class"]["model_evaluation_skipped"])
+        self.assertEqual(predictions["binary"]["predicted_label"] if "predicted_label" in predictions["binary"] else None, None)
+        load_models.assert_not_called()
+
+    def test_unknown_image_source_is_rejected(self):
+        response = self.client.post(
+            "/api/model-predict",
+            data={
+                "image": (io.BytesIO(b"test"), "capture.jpg"),
+                "task": "binary",
+                "source": "unknown",
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("supported image source", response.get_json()["error"])
 
     def test_unapproved_origin_does_not_receive_cors_permission(self):
         response = self.client.get(
