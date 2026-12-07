@@ -182,6 +182,10 @@ def load_recordings(manifest_path: Path, split_path: Path):
         if not sample_id or sample_id in seen_ids:
             raise ValueError(f"Missing or duplicate sample_id: {sample_id!r}")
         seen_ids.add(sample_id)
+        if not label:
+            raise ValueError(f"{sample_id}: the reference label is empty.")
+        if not row.get("source_id", "").strip() or not row.get("source_version", "").strip():
+            raise ValueError(f"{sample_id}: source ID and version must be documented.")
         if row.get("consent_and_use_status", "").strip().lower() != "approved":
             raise ValueError(f"{sample_id}: consent/use status is not approved.")
         if not row.get("license", "").strip():
