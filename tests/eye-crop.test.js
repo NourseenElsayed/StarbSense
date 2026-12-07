@@ -31,3 +31,14 @@ test("invalid, tiny, or oversized eye regions are rejected", () => {
   assert.equal(getSquareEyeCropRect(640, 480, [100, 120], [100, 110]), null);
   assert.equal(getSquareEyeCropRect(640, 480, [100, 600], [100, 110]), null);
 });
+
+
+test("waits until the participant has had time to follow the target", async () => {
+  const { shouldCaptureEyeCrop } = await import("../eye-crop.js");
+  assert.equal(shouldCaptureEyeCrop(0, 1400), false);
+  assert.equal(shouldCaptureEyeCrop(500, 1400), false);
+  assert.equal(shouldCaptureEyeCrop(770, 1400), true);
+  assert.equal(shouldCaptureEyeCrop(550, 1000), true);
+  assert.equal(shouldCaptureEyeCrop(200, 1000), false);
+  assert.equal(shouldCaptureEyeCrop(Number.NaN, 1000), false);
+});
