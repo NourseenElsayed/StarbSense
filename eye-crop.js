@@ -49,6 +49,7 @@ export function shouldCaptureEyeCrop(taskElapsedMs, taskDurationMs) {
   if (!Number.isFinite(taskElapsedMs) || !Number.isFinite(taskDurationMs) || taskElapsedMs < 0 || taskDurationMs <= 0) {
     return false;
   }
-  const captureAfterMs = Math.min(800, Math.max(350, taskDurationMs * 0.55));
+  // Divide after multiplying to avoid floating-point threshold drift (e.g. 55% of 1400 ms).
+  const captureAfterMs = Math.min(800, Math.max(350, (taskDurationMs * 55) / 100));
   return taskElapsedMs >= captureAfterMs;
 }
