@@ -5,7 +5,7 @@ import cvModule from "@techstark/opencv-js";
 import { startCameraQualityMonitor, inspectFaceGeometry } from "./quality-monitor.js";
 import { calculateFaceAxis, calculateRelativeIris, summarizeBinocularResponse } from "./eye-metrics.js";
 import { createSessionGuard, getSessionQualityIssue } from "./session-guard.js";
-import { getSquareEyeCropRect } from "./eye-crop.js";
+import { getSquareEyeCropRect, shouldCaptureEyeCrop } from "./eye-crop.js";
 import { aggregateSessionPredictions } from "./session-predictions.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1222,7 +1222,7 @@ function recordFrame(now) {
       sample.camera_quality_ready_at_start = latestCameraQuality.ready ? 1 : 0;
 
       samples.push(sample);
-      if (landmarks && taskIndex >= 0) queueAutomaticEyeCrop(landmarks, taskIndex);
+      if (landmarks && taskIndex >= 0 && shouldCaptureEyeCrop(sample.task_elapsed_ms, currentTask?.durationMs)) queueAutomaticEyeCrop(landmarks, taskIndex);
 
       updateStats();
     } catch (error) {
