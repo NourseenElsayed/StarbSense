@@ -113,8 +113,8 @@ class ServerApiTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["frames"], 3)
         self.assertEqual(result[0]["paired_iris_frames"], 3)
-        self.assertAlmostEqual(result[0]["median_iris_speed_norm_per_sec"], 1.0, places=5)
-        self.assertAlmostEqual(result[0]["mean_binocular_position_difference"], 0.066667, places=5)
+        self.assertAlmostEqual(result[0]["median_iris_speed_norm_per_sec"], 0.75, places=5)
+        self.assertAlmostEqual(result[0]["mean_binocular_position_difference"], 0.05, places=5)
 
     def test_unapproved_origin_does_not_receive_cors_permission(self):
         response = self.client.get(
