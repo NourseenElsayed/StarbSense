@@ -6,6 +6,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from server import app
+from analyze_starb_sense import summarize_eye_motion_by_task
+import pandas as pd
 
 
 class ServerApiTests(unittest.TestCase):
@@ -92,6 +94,27 @@ class ServerApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("supported image source", response.get_json()["error"])
+
+    def test_eye_motion_summary_uses_video_frame_sequence(self):
+        frames = pd.DataFrame([
+            {"elapsed_ms": 0, "task_index": 1, "left_iris_horizontal_relative": 0.1,
+             "left_iris_vertical_relative": 0.0, "right_iris_horizontal_relative": 0.1,
+             "right_iris_vertical_relative": 0.0},
+            {"elapsed_ms": 100, "task_index": 1, "left_iris_horizontal_relative": 0.2,
+             "left_iris_vertical_relative": 0.0, "right_iris_horizontal_relative": 0.15,
+             "right_iris_vertical_relative": 0.0},
+            {"elapsed_ms": 200, "task_index": 1, "left_iris_horizontal_relative": 0.3,
+             "left_iris_vertical_relative": 0.0, "right_iris_horizontal_relative": 0.2,
+             "right_iris_vertical_relative": 0.0},
+        ])
+
+        result = summarize_eye_motion_by_task(frames)
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["frames"], 3)
+        self.assertEqual(result[0]["paired_iris_frames"], 3)
+        self.assertAlmostEqual(result[0]["median_iris_speed_norm_per_sec"], 1.0, places=5)
+        self.assertAlmostEqual(result[0]["mean_binocular_position_difference"], 0.066667, places=5)
 
     def test_unapproved_origin_does_not_receive_cors_permission(self):
         response = self.client.get(
