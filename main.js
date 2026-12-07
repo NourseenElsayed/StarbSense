@@ -2580,6 +2580,7 @@ async function requestAutomaticModelPrediction(blob, task = "both") {
   const payload = new FormData();
   payload.append("image", blob, `starbsense-session-eye-pair-${task}.jpg`);
   payload.append("task", task);
+  payload.append("source", "live_session");
   const response = await fetch("/api/model-predict", {
     method: "POST",
     body: payload
