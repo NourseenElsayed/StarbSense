@@ -5,7 +5,7 @@ import cvModule from "@techstark/opencv-js";
 import { startCameraQualityMonitor, inspectFaceGeometry } from "./quality-monitor.js";
 import { calculateFaceAxis, calculateRelativeIris, summarizeBinocularResponse } from "./eye-metrics.js";
 import { createSessionGuard, getSessionQualityIssue } from "./session-guard.js";
-import { getSquareEyeCropRect, shouldCaptureEyeCrop } from "./eye-crop.js";
+import { shouldCaptureEyeCrop } from "./eye-crop.js";
 import { aggregateSessionPredictions } from "./session-predictions.js";
 
 const $ = (id) => document.getElementById(id);
@@ -2446,28 +2446,27 @@ function queueAutomaticEyeCrop(landmarks, stageIndex) {
   if (points.length < 12) return;
   const xs = points.map(point => point.x * frame.width);
   const ys = points.map(point => point.y * frame.height);
-  const cropRect = getSquareEyeCropRect(frame.width, frame.height, xs, ys);
-  if (!cropRect) return;
+  // Restore the original binocular crop framing that was used before the
+  // square-crop change: preserve both eyes with horizontal and vertical padding.
+  const span = Math.max(...xs) - Math.min(...xs);
+  if (!Number.isFinite(span) || span < frame.width * 0.08) return;
 
-  // Keep the camera crop square before the API resizes it to 96x96.
-  // This avoids stretching a wide binocular crop into the square shape
-  // used by the static-image training pipeline.
+  const padX = span * 0.10;
+  const padY = span * 0.22;
+  const left = Math.max(0, Math.floor(Math.min(...xs) - padX));
+  const right = Math.min(frame.width, Math.ceil(Math.max(...xs) + padX));
+  const top = Math.max(0, Math.floor(Math.min(...ys) - padY));
+  const bottom = Math.min(frame.height, Math.ceil(Math.max(...ys) + padY));
+  const width = right - left;
+  const height = bottom - top;
+  if (width < 32 || height < 32) return;
+
   const crop = document.createElement("canvas");
-  crop.width = cropRect.size;
-  crop.height = cropRect.size;
+  crop.width = width;
+  crop.height = height;
   const context = crop.getContext("2d");
   if (!context) return;
-  context.drawImage(
-    frame,
-    cropRect.x,
-    cropRect.y,
-    cropRect.size,
-    cropRect.size,
-    0,
-    0,
-    cropRect.size,
-    cropRect.size
-  );
+  context.drawImage(frame, left, top, width, height, 0, 0, width, height);
 
   const blobPromise = new Promise(resolve => crop.toBlob(resolve, "image/jpeg", 0.9))
     .then(blob => blob && blob.size <= 4 * 1024 * 1024 ? blob : null)
