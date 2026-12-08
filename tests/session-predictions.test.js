@@ -24,3 +24,18 @@ test("keeps explicitly skipped results inconclusive", () => {
   assert.equal(result.predicted_label, "inconclusive");
   assert.equal(result.model_evaluation_skipped, true);
 });
+
+test("averages decision scores across frames instead of following the majority label", () => {
+  const results = [
+    { binary: { predicted_label: "strabismus-free", decision_scores: { strabismus: -0.1, strabismus_free: 0.1 } } },
+    { binary: { predicted_label: "strabismus-free", decision_scores: { strabismus: -0.1, strabismus_free: 0.1 } } },
+    { binary: { predicted_label: "strabismus-free", decision_scores: { strabismus: -0.1, strabismus_free: 0.1 } } },
+    { binary: { predicted_label: "strabismus", decision_scores: { strabismus: 10, strabismus_free: -10 } } },
+    { binary: { predicted_label: "strabismus", decision_scores: { strabismus: 10, strabismus_free: -10 } } }
+  ];
+  const result = aggregateSessionPredictions(results, "binary", 5);
+  assert.equal(result.predicted_label, "strabismus");
+  assert.equal(result.evaluated_frames, 5);
+  assert.equal(result.average_decision_scores.strabismus, 5.94);
+  assert.equal(result.average_decision_scores.strabismus_free, -5.94);
+});
