@@ -2568,14 +2568,14 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
 
     const resultLabel = document.createElement("span");
     resultLabel.className = "automatic-diagnosis-kicker";
-    resultLabel.textContent = currentLanguage === "ar" ? "ملخص تصويت النموذج عبر لقطات الجلسة" : "Model vote across session frames";
+    resultLabel.textContent = currentLanguage === "ar" ? "ملخص متوسط درجات النموذج عبر لقطات الجلسة" : "Mean model scores across session frames";
     resultCard.appendChild(resultLabel);
 
     const resultValue = document.createElement("strong");
     resultValue.className = "automatic-diagnosis-value";
     resultValue.textContent = currentLanguage === "ar"
-      ? (!hasBinaryVote ? "مخرجات النموذج غير حاسمة؛ عدد اللقطات أو اتفاق التصويت غير كافٍ" : "الفئة الأكثر تكرارًا في مخرجات النموذج: " + (predictsStrabismus ? "strabismus" : "strabismus-free"))
-      : (!hasBinaryVote ? "Experimental model output is inconclusive: too few frames or insufficient vote agreement" : "Most frequent experimental model label: " + binary.predicted_label);
+      ? (!hasBinaryVote ? "مخرجات النموذج غير حاسمة؛ عدد اللقطات أو اتفاق التصويت غير كافٍ" : "الفئة وفق متوسط درجات النموذج: " + (predictsStrabismus ? "strabismus" : "strabismus-free"))
+      : (!hasBinaryVote ? "Experimental model output is inconclusive: too few frames or insufficient vote agreement" : "Label from mean experimental model scores: " + binary.predicted_label);
     resultCard.appendChild(resultValue);
 
     const counts = binary.vote_counts || {};
@@ -2604,14 +2604,14 @@ function renderAutomaticModelResults(results = [], stageIndex = null, errorMessa
     const typeCard = document.createElement("section");
     typeCard.className = "automatic-type-card";
     const typeHeading = document.createElement("strong");
-    typeHeading.textContent = currentLanguage === "ar" ? "الفئة الأكثر تكرارًا في مخرجات التصنيف التجريبي" : "Most frequent experimental class label";
+    typeHeading.textContent = currentLanguage === "ar" ? "الفئة وفق متوسط درجات التصنيف التجريبي" : "Class from mean experimental model scores";
     typeCard.appendChild(typeHeading);
     const typeValue = document.createElement("p");
     typeValue.className = "automatic-type-value";
     const isNormal = fiveClass.predicted_label === "normal";
     typeValue.textContent = currentLanguage === "ar"
-      ? (fiveClass.predicted_label === "inconclusive" ? "مخرجات التصنيف غير حاسمة" : "الفئة الأكثر تكرارًا: " + displayModelLabel(fiveClass.predicted_label))
-      : (fiveClass.predicted_label === "inconclusive" ? "Experimental class output is inconclusive" : "Most frequent experimental class label: " + fiveClass.predicted_label);
+      ? (fiveClass.predicted_label === "inconclusive" ? "مخرجات التصنيف غير حاسمة" : "الفئة وفق متوسط الدرجات: " + displayModelLabel(fiveClass.predicted_label))
+      : (fiveClass.predicted_label === "inconclusive" ? "Experimental class output is inconclusive" : "Class from mean experimental model scores: " + fiveClass.predicted_label);
     typeCard.appendChild(typeValue);
     const counts = fiveClass.vote_counts || {};
     const votes = Object.entries(counts).map(([label, count]) => displayModelLabel(label) + ": " + count).join(" · ");
