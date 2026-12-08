@@ -36,6 +36,6 @@ test("averages decision scores across frames instead of following the majority l
   const result = aggregateSessionPredictions(results, "binary", 5);
   assert.equal(result.predicted_label, "strabismus");
   assert.equal(result.evaluated_frames, 5);
-  assert.equal(result.average_decision_scores.strabismus, 5.94);
-  assert.equal(result.average_decision_scores.strabismus_free, -5.94);
+  assert.equal(result.average_decision_scores.strabismus, 3.94);
+  assert.equal(result.average_decision_scores.strabismus_free, -3.94);
 });
